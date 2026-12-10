@@ -9,9 +9,9 @@ const VIEWS = { function: functionView, lengths: lengthsView, bytemap: bytemapVi
 
 const state = {
   view: "function",
-  xMode: "be",
+  xMode: "native",
   scale: "log",
-  layout: "multiples",
+  layout: "overlay",
   strict: false,
   theme: "system",
   enabled: new Set(ENCODINGS.map((e) => e.id)),
