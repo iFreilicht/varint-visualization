@@ -1,5 +1,5 @@
 import { ENCODINGS, byId, toHex } from "./encodings.js";
-import { canonicalValueRange, maxX, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
+import { canonicalValueRange, maxX, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
 import * as functionView from "./views/function.js";
 import * as lengthsView from "./views/lengths.js";
@@ -242,16 +242,26 @@ function stepInspect(delta) {
   setInspect(v < 0n ? 0n : v > MAX_VALUE ? MAX_VALUE : v);
 }
 
-function renderInspector() {
-  const body = document.querySelector("#inspector tbody");
-  body.replaceChildren();
-  const v = state.inspect;
-  document.getElementById("inspect-status").textContent = v === null ? "" : `= ${fmtValue(v)}`;
-  if (v === null) return;
+const X_HEADERS = { be: "x (bytes as integer)", shortlex: "x (shortlex index)", native: "x (native shortlex)" };
+
+/** A table of v in every selected encoding; the bytes and x follow the selected x mode. */
+function inspectTable(id, title, v) {
+  const section = document.createElement("div");
+  section.id = id;
+  const h = document.createElement("h3");
+  h.textContent = `${title} = ${fmtValue(v)}`;
+  const table = document.createElement("table");
+  const head = ["Encoding", state.xMode === "native" ? "Canonical bytes (native order)" : "Canonical bytes", "Length", "Representations", X_HEADERS[state.xMode]];
+  const tr0 = document.createElement("tr");
+  for (const t of head) tr0.append(Object.assign(document.createElement("th"), { scope: "col", textContent: t }));
+  tr0.children[3].title = "How many byte sequences decode to this value (with the selected decoder mode)";
+  table.createTHead().append(tr0);
+  const body = table.createTBody();
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
     const b = v > enc.maxValue ? null : enc.encode(v);
-    const cells = [enc.name, b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, "be", enc)) : "", b ? fmtX(xOfBytes(b, "shortlex", enc)) : "", b ? fmtX(xOfBytes(b, "native", enc)) : ""];
+    const shown = b && reversed(enc, state.xMode) ? Array.from(b).reverse() : b;
+    const cells = [enc.name, b ? toHex(shown) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, state.xMode, enc)) : ""];
     cells.forEach((c, i) => {
       const td = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) {
@@ -267,6 +277,17 @@ function renderInspector() {
     });
     body.append(tr);
   }
+  const scroll = document.createElement("div");
+  scroll.className = "table-scroll";
+  scroll.append(table);
+  section.append(h, scroll);
+  return section;
+}
+
+function renderInspector() {
+  const v = state.inspect;
+  document.getElementById("inspect-status").textContent = v === null ? "" : `= ${fmtValue(v)}`;
+  document.getElementById("inspect-tables").replaceChildren(...(v === null ? [] : [inspectTable("inspect-v", "Value", v), inspectTable("inspect-next", "Value + 1", v + 1n)]));
 }
 
 // ---------------------------------------------------------------------------

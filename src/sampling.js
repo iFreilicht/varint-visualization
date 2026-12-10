@@ -48,7 +48,7 @@ export const SHORTLEX_START = [0n, 0n];
 for (let L = 2; L <= 11; L++) SHORTLEX_START[L] = SHORTLEX_START[L - 1] + (1n << BigInt(8 * (L - 1)));
 
 /** Whether mode reads the bytes of enc last to first. */
-const reversed = (enc, mode) => mode === "native" && enc.littleEndian === true;
+export const reversed = (enc, mode) => mode === "native" && enc.littleEndian === true;
 
 export function xOfBytes(bytes, mode, enc) {
   let v = 0n;

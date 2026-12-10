@@ -16,7 +16,7 @@ The page is plain ES modules without a build step; any static file server works.
 
 ## Views
 
-All views share the encoding selection, the decoder mode and the value inspector (*Inspect a value*: −/+ buttons or ↑/↓ step by one, which makes length boundaries easy to check; the table also counts the byte sequences that decode to the value in the selected decoder mode). The whole view state is kept in the URL hash, so a link reproduces it.
+All views share the encoding selection, the decoder mode and the value inspector (*Inspect a value*: −/+ buttons or ↑/↓ step by one, which makes length boundaries easy to check; a table for the value and one for value + 1 sit side by side, or stacked on narrow pages; they list the canonical bytes, their length, how many byte sequences decode to the value in the selected decoder mode, and x for the selected x axis, with the bytes of little-endian encodings reversed in native shortlex). The whole view state is kept in the URL hash, so a link reproduces it.
 
 ### Function plot
 

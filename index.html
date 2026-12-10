@@ -78,13 +78,8 @@
         <button type="button" id="inspect-inc" aria-label="Next value" title="Value + 1">+</button>
         <span id="inspect-status"></span>
       </p>
-      <p class="hint">Marks the value in the plots and lists its canonical encodings and how many sequences decode to it. Click a plot to inspect the value under the cursor; −/+ or ↑/↓ step by one.</p>
-      <table>
-        <thead>
-          <tr><th scope="col">Encoding</th><th scope="col">Canonical bytes</th><th scope="col">Length</th><th scope="col" title="How many byte sequences decode to this value (with the selected decoder mode)">Representations</th><th scope="col">x (bytes as integer)</th><th scope="col">x (shortlex index)</th><th scope="col">x (native shortlex)</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
+      <p class="hint">Marks the value in the plots and lists its canonical encodings and how many sequences decode to it, next to the same for value + 1 to show boundaries. The x column follows the selected x axis. Click a plot to inspect the value under the cursor; −/+ or ↑/↓ step by one.</p>
+      <div id="inspect-tables"></div>
     </section>
 
     <div id="tooltip" role="tooltip" hidden></div>

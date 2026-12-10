@@ -283,6 +283,25 @@ figure {
   outline: 2px solid var(--enc-git);
 }
 
+#inspect-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr));
+  gap: 8px 32px;
+}
+
+#inspect-tables > div {
+  min-width: 0;
+}
+
+#inspect-tables h3 {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
 table {
   border-collapse: collapse;
   margin-top: 8px;

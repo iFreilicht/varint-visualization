@@ -32,7 +32,7 @@ test("inspector lists canonical encodings", async ({ page }) => {
   await page.fill("#inspect", "1738");
   await expect(page.locator("#inspector tbody tr").first()).toContainText("f9 04 d2");
   await page.fill("#inspect", "2^64-1");
-  await expect(page.locator("#inspector tbody")).toContainText("ff fe fe fe fe fe fe fe 07");
+  await expect(page.locator("#inspect-v tbody")).toContainText("ff fe fe fe fe fe fe fe 07");
 });
 
 test("hover shows a horizontal value cursor, click inspects the value", async ({ page }) => {
@@ -70,6 +70,21 @@ test("the hover cursor is fully cleared when the device pixel ratio is below 1",
   await page.close();
 });
 
+test("inspector shows value + 1 next to the value, one x column that follows the x mode, and native byte order", async ({ page }) => {
+  await page.goto("/#view=function&x=be&enc=bijou64,leb128&value=247");
+  await expect(page.locator("#inspect-v tbody tr").first()).toContainText("f7");
+  await expect(page.locator("#inspect-next tbody tr").first()).toContainText("f8 00");
+  await expect(page.locator("#inspect-v thead th")).toHaveCount(5);
+  await expect(page.locator("#inspect-v thead th").last()).toHaveText("x (bytes as integer)");
+  await page.fill("#inspect", "300");
+  // LEB128 300 = ac 02; native shortlex shows it most significant byte first.
+  await expect(page.locator("#inspect-v tbody tr").nth(1)).toContainText("ac 02");
+  await page.check('input[name="xmode"][value="native"]');
+  await expect(page.locator("#inspect-v thead th").last()).toHaveText("x (native shortlex)");
+  await expect(page.locator("#inspect-v tbody tr").nth(1)).toContainText("02 ac");
+  await expect(page.locator("#inspect-v tbody tr").first()).toContainText("f8 34");
+});
+
 test("inspect buttons and arrow keys step the value; the table counts representations", async ({ page }) => {
   await page.goto("/#view=function&strict=0&enc=bijou64,varu64");
   await page.click("#inspect-inc");
@@ -84,7 +99,7 @@ test("inspect buttons and arrow keys step the value; the table counts representa
   await page.click("#inspect-dec");
   await expect(page.locator("#inspect")).toHaveValue("0");
   // Lenient VARU64 accepts f8 00 … ff … for 0, bijou64 only the single byte.
-  const counts = () => page.locator("#inspector tbody tr").evaluateAll((rows) => rows.map((r) => r.children[3].textContent));
+  const counts = () => page.locator("#inspect-v tbody tr").evaluateAll((rows) => rows.map((r) => r.children[3].textContent));
   expect((await counts())[0]).toBe("1");
   expect(Number((await counts())[1])).toBeGreaterThan(1);
 });
