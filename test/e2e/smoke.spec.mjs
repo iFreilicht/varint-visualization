@@ -33,3 +33,56 @@ test("inspector lists canonical encodings", async ({ page }) => {
   await page.fill("#inspect", "2^64-1");
   await expect(page.locator("#inspector tbody")).toContainText("ff fe fe fe fe fe fe fe 07");
 });
+
+test("zoom from … to … sets x to the window, keeps the scale and never allows an empty range", async ({ page }) => {
+  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64");
+  await page.selectOption("#zoom-from", "1");
+  await page.selectOption("#zoom-to", "2");
+  // x = 256 … 65535, scale unchanged.
+  await expect.poll(() => page.url()).toContain("range=256%2C65536%2C");
+  expect(page.url()).toContain("scale=linear");
+  expect(await page.locator('#zoom-from option[value="2"]').evaluate((o) => o.disabled)).toBe(true);
+  expect(await page.locator('#zoom-to option[value="1"]').evaluate((o) => o.disabled)).toBe(true);
+  await page.selectOption("#zoom-from", "0");
+  await page.selectOption("#zoom-to", "10");
+  await expect.poll(() => page.url()).toContain("range=0%2C");
+});
+
+test("zoom selects follow the current range, also after a reload", async ({ page }) => {
+  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64");
+  await expect(page.locator("#zoom-from")).toHaveValue("0");
+  await expect(page.locator("#zoom-to")).toHaveValue("10");
+  await page.selectOption("#zoom-from", "1");
+  await page.selectOption("#zoom-to", "3");
+  await expect.poll(() => page.url()).toMatch(/range=8\.0[^&]*%2C24\./);
+  await page.reload();
+  await expect(page.locator("#zoom-from")).toHaveValue("1");
+  await expect(page.locator("#zoom-to")).toHaveValue("3");
+  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64&range=3.3,19.5,0,10");
+  await page.reload();
+  await expect(page.locator("#zoom-from")).toHaveValue("");
+  await expect(page.locator("#zoom-to")).toHaveValue("");
+  await page.dblclick("#chart canvas >> nth=1");
+  await expect(page.locator("#zoom-to")).toHaveValue("10");
+});
+
+test("zoom selects keep both ends when only one changes, in every x mode and scale", async ({ page }) => {
+  for (const x of ["be", "shortlex", "native"]) {
+    for (const scale of ["log", "linear"]) {
+      await page.goto("about:blank");
+      await page.goto(`/#view=function&x=${x}&scale=${scale}&layout=overlay&enc=bijou64`);
+      await page.selectOption("#zoom-from", "2");
+      await expect(page.locator("#zoom-from")).toHaveValue("2");
+      await expect(page.locator("#zoom-to")).toHaveValue("10");
+      await page.selectOption("#zoom-to", "4");
+      await expect(page.locator("#zoom-from")).toHaveValue("2");
+      await expect(page.locator("#zoom-to")).toHaveValue("4");
+    }
+  }
+  // From a custom range, changing one end keeps the other at the full extent.
+  await page.goto("about:blank");
+  await page.goto("/#view=function&x=be&scale=log&layout=overlay&enc=bijou64&range=3.3,19.5,0,10");
+  await page.selectOption("#zoom-to", "3");
+  await expect(page.locator("#zoom-from")).toHaveValue("0");
+  await expect(page.locator("#zoom-to")).toHaveValue("3");
+});

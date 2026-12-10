@@ -1,5 +1,5 @@
 import { ENCODINGS, byId, toHex } from "./encodings.js";
-import { maxX, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
+import { canonicalValueRange, maxX, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
 import * as functionView from "./views/function.js";
 import * as lengthsView from "./views/lengths.js";
@@ -126,8 +126,11 @@ function clampRange(r) {
   const d = defaultRange();
   const minSpan = state.scale === "log" ? 1e-9 : 4;
   const clamp1 = (a, b, lo, hi) => {
-    let span = Math.min(Math.max(b - a, minSpan), hi - lo);
-    a = Math.min(Math.max(a, lo), hi - span);
+    b = Math.max(b, a + minSpan);
+    // Leave a window that fits untouched (shifting it by rounding error would move its ends off the byte boundaries).
+    if (a >= lo && b <= hi) return [a, b];
+    const span = Math.min(b - a, hi - lo);
+    a = a < lo ? lo : hi - span;
     return [a, a + span];
   };
   const [x0, x1] = clamp1(r.x0, r.x1, d.x0, d.x1);
@@ -155,6 +158,7 @@ function render() {
   } else {
     VIEWS[state.view].render(chartRoot, view, app);
   }
+  syncZoomControls(state.range ? view.range : null);
   renderInspector();
   writeHash();
 }
@@ -265,7 +269,7 @@ function bindRadio(name, key, map = (v) => v) {
     input.addEventListener("change", () => {
       const old = state[key];
       state[key] = map(input.value);
-      if (key === "xMode") state.range = null;
+      if (key === "xMode") app.setRange(null);
       if (key === "scale" && state.range) state.range = convertRange(state.range, old, state.scale);
       scheduleRender();
     });
@@ -277,23 +281,73 @@ function convertRange(r, from, to) {
   return { x0: c(r.x0), x1: c(r.x1), y0: c(r.y0), y1: c(r.y1) };
 }
 
-// Zoom presets: x as [byte length, first, last] in big-endian terms, y as values; null = everything.
-const PRESETS = [
-  { label: "everything", range: null },
-  { label: "1–2 byte sequences", scale: "log", x: [1, 0, 0xffff], y: [0, 2 ** 17 - 1] },
-  { label: "2 bytes 80 00 … ff ff", scale: "linear", x: [2, 0x8000, 0xffff], y: [0, 17000] },
-  { label: "2 bytes f8 00 … ff ff", scale: "linear", x: [2, 0xf800, 0xffff], y: [0, 1024] },
-  { label: "3 bytes 80 00 00 … ff ff ff", scale: "linear", x: [3, 0x800000, 0xffffff], y: [0, 2_200_000] },
-  { label: "9–10 bytes", scale: "log", x: [9, 2 ** 64, 2 ** 80 - 1], y: [2 ** 50, 2 ** 64] },
-];
+// Zoom window: from the boundary after `from` bytes to the one after `to` bytes. In big-endian x
+// that is 256^k, in the shortlex modes the first index with more than k bytes; 0 bytes is x = 0.
+const MAX_LEN = 10;
+const zoomEl = (id) => document.getElementById(id);
 
-function applyPreset(p) {
-  if (!p.x) return app.setRange(null);
-  if (p.scale) state.scale = p.scale;
-  syncRadios();
-  const off = state.xMode === "be" ? 0 : Number(SHORTLEX_START[p.x[0]]);
+const boundary = (k) => (state.xMode === "be" ? (k === 0 ? 0n : 1n << BigInt(8 * k)) : SHORTLEX_START[k + 1]);
+
+const zoomLabel = (k) => `${k} byte${k === 1 ? "" : "s"}${k === 0 ? "" : ` (2^${8 * k}${k === MAX_LEN ? ", max" : ""})`}`;
+
+// A select shows "custom" ("") for an end of the current range that is not one of the boundaries.
+const zoomK = (id, custom) => (zoomEl(id).value === "" ? custom : Number(zoomEl(id).value));
+
+/** Disables the boundaries that would leave less than one byte of range. */
+function updateZoomOptions() {
+  const from = zoomK("zoom-from", -1);
+  const to = zoomK("zoom-to", MAX_LEN + 1);
+  for (const o of zoomEl("zoom-from").options) o.disabled = o.value === "" || Number(o.value) >= to;
+  for (const o of zoomEl("zoom-to").options) o.disabled = o.value === "" || Number(o.value) <= from;
+}
+
+/** Shows the current range in the selects (render() calls this, so reloads, wheel zoom and resets all agree). */
+function syncZoomControls(range) {
   const S = SCALES[state.scale];
-  app.setRange({ x0: S.fromValue(p.x[1] + off), x1: S.fromValue(p.x[2] + off + 1), y0: S.fromValue(p.y[0]), y1: S.fromValue(p.y[1]) });
+  const top = defaultRange().x1;
+  // With few encodings the plot ends below 2^80, so several top boundaries coincide: the end shows the highest.
+  const find = (u, last) => {
+    let found = "";
+    for (let k = 0; k <= MAX_LEN; k++) {
+      const b = Math.min(S.fromValue(Number(boundary(k))), top);
+      if (Math.abs(b - u) <= 1e-7 * Math.max(1, Math.abs(u)) && (last || found === "")) found = String(k);
+    }
+    return found;
+  };
+  zoomEl("zoom-from").value = range ? find(range.x0) : "0";
+  zoomEl("zoom-to").value = range ? find(range.x1, true) : String(MAX_LEN);
+  updateZoomOptions();
+}
+
+/** Zooms x to the chosen window and fits y to the canonical values in it, keeping the scale. */
+function applyZoom() {
+  updateZoomOptions();
+  const lo = boundary(zoomK("zoom-from", 0));
+  const hi = boundary(zoomK("zoom-to", MAX_LEN)) - 1n;
+  const S = SCALES[state.scale];
+  const full = defaultRange();
+  const encs = state.encodings.length ? state.encodings : ENCODINGS;
+  let vmin = null;
+  let vmax = null;
+  for (const enc of encs) {
+    const r = canonicalValueRange(enc, state.xMode, lo, hi);
+    if (!r) continue;
+    if (vmin === null || r[0] < vmin) vmin = r[0];
+    if (vmax === null || r[1] > vmax) vmax = r[1];
+  }
+  let y0 = full.y0;
+  let y1 = full.y1;
+  if (vmin !== null) {
+    // Pad by 6% of the span (at least one log unit / a few values) so the extreme points are not on the frame.
+    const a = S.fromValue(Number(vmin));
+    const b = S.fromValue(Number(vmax));
+    const span = Math.max(b - a, state.scale === "log" ? 1 : 4);
+    const pad = span * 0.06;
+    const mid = (a + b) / 2;
+    y0 = Math.max(full.y0, mid - span / 2 - pad);
+    y1 = Math.min(full.y1, mid + span / 2 + pad);
+  }
+  app.setRange({ x0: S.fromValue(Number(lo)), x1: Math.min(S.fromValue(Number(hi) + 1), full.x1), y0, y1 });
 }
 
 function initControls() {
@@ -303,12 +357,11 @@ function initControls() {
   bindRadio("layout", "layout");
   bindRadio("strict", "strict", (v) => v === "1");
   syncRadios();
-  const presets = document.getElementById("presets");
-  PRESETS.forEach((p, i) => presets.append(new Option(p.label, String(i))));
-  presets.addEventListener("change", () => {
-    if (presets.value !== "") applyPreset(PRESETS[Number(presets.value)]);
-    presets.value = "";
-  });
+  for (const id of ["zoom-from", "zoom-to"]) {
+    zoomEl(id).append(new Option("custom", ""));
+    for (let k = 0; k <= MAX_LEN; k++) zoomEl(id).append(new Option(zoomLabel(k), String(k)));
+    zoomEl(id).addEventListener("change", applyZoom);
+  }
   const theme = document.getElementById("theme");
   theme.value = state.theme;
   theme.addEventListener("change", () => {

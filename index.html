@@ -60,7 +60,9 @@
 
     <p class="hint" data-for-view="function lengths">
       Scroll to zoom (Shift: x only, Alt: y only), drag to pan, double-click or <button type="button" id="reset-zoom">reset zoom</button>.
-      <label>Zoom to <select id="presets"><option value="">choose…</option></select></label>
+      <label>Zoom from <select id="zoom-from"></select></label>
+      <label>to <select id="zoom-to"></select></label>
+      (the y axis fits the canonical values in that range).
       Hover for the bytes and values under the cursor.
     </p>
     <p class="hint" data-for-view="lengths">Encoded (canonical) length in bytes for every value; hatched = not encodable (UTF surrogates).</p>

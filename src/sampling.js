@@ -118,11 +118,121 @@ export function sampleRange(lo, hi, k, seed, visit) {
     return Number(span);
   }
   const r = rng(seed);
-  const small = span < 1n << 52n;
-  const spanN = Number(span);
-  for (let i = 0; i < k; i++) {
-    const x = small ? lo + BigInt(Math.floor(r() * spanN)) : lo + ((span * BigInt(Math.floor(r() * 2 ** 52))) >> 52n);
-    visit(x);
-  }
+  for (let i = 0; i < k; i++) visit(sampleOne(lo, hi, r));
   return k;
+}
+
+// ---------------------------------------------------------------------------
+// Value range of the canonical sequences in an x window
+
+const lengthStarts = new WeakMap();
+
+/** The encodable value at or after v, or null past the encoding's maximum. */
+function snapUp(enc, v) {
+  while (v <= enc.maxValue) {
+    const b = enc.encode(v);
+    if (b) return { v, b };
+    v++;
+  }
+  return null;
+}
+
+/** Per canonical encoded length of enc: the (contiguous) value interval [lo, hi] using it. */
+function lengthIntervals(enc) {
+  if (!lengthStarts.has(enc)) {
+    const ls = enc.lengths;
+    const starts = ls.map((L) => {
+      let lo = 0n;
+      let hi = enc.maxValue + 1n;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1n;
+        const s = snapUp(enc, mid);
+        if (s && s.b.length >= L) hi = mid;
+        else lo = mid + 1n;
+      }
+      return lo;
+    });
+    lengthStarts.set(
+      enc,
+      ls.map((L, i) => ({ L, lo: starts[i], hi: (i + 1 < ls.length ? starts[i + 1] : enc.maxValue + 1n) - 1n })).filter((r) => r.lo <= r.hi),
+    );
+  }
+  return lengthStarts.get(enc);
+}
+
+/**
+ * Smallest and largest value of the canonical sequences (those encode() would produce, so no
+ * over-long forms) whose x lies in [xlo, xhi], or null if there are none.
+ */
+export function canonicalValueRange(enc, mode, xlo, xhi) {
+  const xAt = (v) => {
+    const s = snapUp(enc, v);
+    return s ? xOfBytes(s.b, mode, enc) : null;
+  };
+  let min = null;
+  let max = null;
+  const add = (lo, hi) => {
+    if (min === null || lo < min) min = lo;
+    if (max === null || hi > max) max = hi;
+  };
+  // Largest v in [lo, hi] with pred(v) true, given that pred holds for a prefix; lo - 1n if none.
+  const lastTrue = (lo, hi, pred) => {
+    let a = lo;
+    let b = hi + 1n;
+    while (a < b) {
+      const mid = (a + b) >> 1n;
+      if (pred(mid)) a = mid + 1n;
+      else b = mid;
+    }
+    return a - 1n;
+  };
+  for (const { lo, hi } of lengthIntervals(enc)) {
+    if (!enc.littleEndian || mode === "native") {
+      // x grows with the value within one length.
+      const first = snapUp(enc, lastTrue(lo, hi, (v) => (xAt(v) ?? 1n << 200n) < xlo) + 1n);
+      const last = lastTrue(lo, hi, (v) => (xAt(v) ?? 1n << 200n) <= xhi);
+      if (first && first.v <= last && first.v <= hi) add(first.v, last);
+    } else {
+      // The bytes are permuted, so x is scattered over the values: enumerate or sample, both along
+      // x (finds the canonical sequences of formats where all are) and along the values.
+      const N = 1 << 16;
+      const test = (v) => {
+        const x = xAt(v);
+        if (x !== null && x >= xlo && x <= xhi) add(v, v);
+      };
+      const visitX = (x) => {
+        for (const bytes of candidates(enc, x, mode)) {
+          const y = enc.decode(bytes, false);
+          const canon = y === null ? null : enc.encode(y);
+          if (canon && canon.length === bytes.length && canon.every((c, i) => c === bytes[i]) && y >= lo && y <= hi) add(y, y);
+        }
+      };
+      const span = hi - lo + 1n;
+      if (xhi - xlo < BigInt(N)) {
+        for (let x = xlo; x <= xhi; x++) visitX(x);
+        continue;
+      }
+      const r = rng(lo === 0n ? 1 : Number(lo & 0xffffn));
+      sampleRange(xlo, xhi + 1n, N / 4, 1, visitX);
+      if (span <= BigInt(N / 2)) for (let v = lo; v <= hi; v++) test(v);
+      else {
+        test(lo);
+        test(hi);
+        const t0 = tOf(lo);
+        const t1 = tOf(hi);
+        for (let i = 0; i < N / 4; i++) {
+          test(sampleOne(lo, hi + 1n, r));
+          test(clampBig(vFloor(t0 + r() * (t1 - t0)), lo, hi));
+        }
+      }
+    }
+  }
+  return min === null ? null : [min, max];
+}
+
+const clampBig = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function sampleOne(lo, hi, r) {
+  const span = hi - lo;
+  return span < 1n << 52n ? lo + BigInt(Math.floor(r() * Number(span))) : lo + ((span * BigInt(Math.floor(r() * 2 ** 52))) >> 52n);
 }

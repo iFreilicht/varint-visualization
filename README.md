@@ -21,7 +21,8 @@ All views share the encoding selection, the decoder mode and the value inspector
 ### Function plot
 
 - **x axis**: *Bytes as integer* reads the byte sequence as one big-endian number. Leading zero bytes vanish, so one x can stand for sequences of several lengths (only fixed-width formats and UTF-16 have those). *Shortlex index* numbers all sequences by length, then lexicographically, so every sequence has its own x; the 1-byte sequences are 0–255, the 2-byte ones 256–65 791, and so on. *Native shortlex* is the same, but the little-endian encodings (LEB128, vu64, vu128, u64 LE) compare their bytes last to first, so each encoding is ordered by its own most significant byte and its plot stays smooth; the other encodings are unchanged. The x axes then differ per encoding, but the length boundaries line up.
-- **Scale**: log₂(v + 1) on both axes shows the whole range up to 2¹²⁸; linear is for zoomed-in windows (use *Zoom to* presets).
+- **Scale**: log₂(v + 1) on both axes shows the whole range up to 2¹²⁸; linear is for zoomed-in windows (use *Zoom from … to …*).
+- **Zoom from … to …**: two selects pick byte-length boundaries, from *0 bytes* to *10 bytes (2^80, max)*; the window covers the sequences of the lengths in between, so it is at least one byte long (in big-endian x, k bytes is 2^(8k); in the shortlex modes it is the first index past all k-byte sequences). The y axis is fitted to the values of the canonical sequences in the window, so over-long forms that decode to small values do not stretch it, and the log/linear scale is kept. The fit covers every selected encoding, so a reference like u64 LE, whose bytes scatter to huge values, can dominate it; untick it to tighten the view. Scrolling and dragging still work afterwards, and the selects always show the current x range (*custom* for an end that is not on a boundary), also after a reload.
 - **Decoders**: *Lenient* accepts over-long forms where real decoders do (see [Encodings](#encodings)); *Strict* accepts only the canonical form.
 - **Small multiples / Overlay**: one panel per encoding, or all in one plot (best with three or fewer encodings).
 - The strip under each plot shows which share of the byte sequences at that x is valid.
@@ -56,7 +57,7 @@ The decoders and canonical encoders live in [src/encodings.js](src/encodings.js)
 
 - On the full log₂ range every byte length becomes a narrow vertical stripe: a varint uses only a small, contiguous slice of the n-byte sequences (bijou64: those starting with one tag byte).
 - With lenient decoders the stripes of LEB128, VARU64, vu64, vu128 and UTF-8 reach down to y = 0: over-long forms map long sequences to small values. Switching to strict cuts them back to a staircase. bijou64 and the Git varint look the same in both modes because they have no over-long forms.
-- Zoomed in linearly (*Zoom to → 2 bytes f8 00 … ff ff*), bijou64's `f8 xx` is a straight segment from 248 to 503, while lenient VARU64's `f8 xx` repeats 0–255. Formats with little-endian payloads (LEB128, vu64, vu128, u64 LE) scatter, because the low byte of x is the high part of y.
+- Zoomed in linearly (linear scale, *Zoom from 1 byte to 2 bytes*, then zoom further with the mouse), bijou64's `f8 xx` is a straight segment from 248 to 503, while lenient VARU64's `f8 xx` repeats 0–255. Formats with little-endian payloads (LEB128, vu64, vu128, u64 LE) scatter, because the low byte of x is the high part of y.
 
 ## Development
 
