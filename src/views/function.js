@@ -7,6 +7,7 @@ const SAMPLES_PER_COLUMN = 48;
 const SAMPLES_PER_ROW = 32;
 const M = { left: 62, right: 14, top: 26, bottom: 30 };
 const STRIP_H = 5;
+const MAX_LISTED = 6;
 
 function compute(encs, state, w, h) {
   const { x0, x1, y0, y1 } = state.range;
@@ -299,7 +300,11 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.restore();
   };
   const clear = () => {
+    // The canvas size is in device pixels, so clear without the dpr scaling (which is below 1 when zoomed out).
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, over.canvas.width, over.canvas.height);
+    ctx.restore();
     drawInspect();
   };
   clear();
@@ -310,11 +315,39 @@ function attachInteraction(el, over, plot, encs, state, app) {
     const dy = (py / plot.h) * (r0.y1 - r0.y0);
     app.setRange({ x0: r0.x0 - dx, x1: r0.x1 - dx, y0: r0.y0 + dy, y1: r0.y1 + dy });
   });
-  el.addEventListener("pointermove", (e) => {
-    if (e.buttons) return;
-    clear();
-    const inside = e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY >= plot.y && e.offsetY <= plot.y + plot.h;
-    if (!inside) return app.tooltip(null);
+  const maxValue = encs.reduce((m, e) => (e.maxValue > m ? e.maxValue : m), 0n);
+  const inPlot = (e) => e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY >= plot.y && e.offsetY <= plot.y + plot.h;
+  const valueAt = (e) => {
+    const v = S.floor(toU(0, e.offsetY)[1]);
+    return v > maxValue ? maxValue : v;
+  };
+  let last = null;
+  // Default cursor: a horizontal line at the value under the pointer, with every representation of it.
+  const hoverValue = (e) => {
+    const value = valueAt(e);
+    const py = fromU(0, S.fwd(value))[1];
+    ctx.strokeStyle = cssVar("--text-secondary");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(plot.x, Math.round(py) + 0.5);
+    ctx.lineTo(plot.x + plot.w, Math.round(py) + 0.5);
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(plot.x, plot.y, plot.w, plot.h);
+    ctx.clip();
+    const rows = encs.map((enc) => {
+      const all = value > enc.maxValue ? [] : enc.variants(value, state.strict);
+      for (const b of all) ring(fromU(S.fwd(xOfBytes(b, state.xMode, enc)), 0)[0], py, encColor(enc), true);
+      const items = all.slice(0, MAX_LISTED).map((b) => ({ bytes: toHex(b), plain: true }));
+      if (all.length > MAX_LISTED) items.push({ bytes: `… ${all.length - MAX_LISTED} more`, plain: true });
+      return { enc, label: `${enc.name} (${all.length})`, items };
+    });
+    ctx.restore();
+    app.tooltip({ x: e.clientX, y: e.clientY, title: `value = ${fmtValue(value)} (click to inspect)`, rows });
+  };
+  // Shift: the byte sequence under the pointer, with what it decodes to in each encoding.
+  const hoverX = (e) => {
     const c = Math.min(plot.w - 1, Math.max(0, Math.floor(e.offsetX - plot.x)));
     const px = plot.x + c + 0.5;
     const uy = toU(0, e.offsetY)[1];
@@ -337,10 +370,40 @@ function attachInteraction(el, over, plot, encs, state, app) {
       rows.push({ enc, items: valid.length ? valid : all.slice(0, 1) });
     }
     app.tooltip({ x: e.clientX, y: e.clientY, title: `x = ${fmtX(x)}`, rows });
+  };
+  const hover = (e) => {
+    clear();
+    if (!inPlot(e)) return app.tooltip(null);
+    e.shiftKey ? hoverX(e) : hoverValue(e);
+  };
+  el.addEventListener("pointermove", (e) => {
+    if (e.buttons) return;
+    last = { offsetX: e.offsetX, offsetY: e.offsetY, clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
+    hover(last);
   });
   el.addEventListener("pointerleave", () => {
+    last = null;
     clear();
     app.tooltip(null);
+  });
+  // Pressing or releasing Shift switches the cursor without moving the pointer. The listener goes
+  // away with the panel (render() replaces it).
+  const onKey = (ev) => {
+    if (!el.isConnected) {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+    } else if (ev.key === "Shift" && last && last.shiftKey !== ev.shiftKey) {
+      last = { ...last, shiftKey: ev.shiftKey };
+      hover(last);
+    }
+  };
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("keyup", onKey);
+  // A click (press and release without dragging) puts the value at the pointer into the inspector.
+  let down = null;
+  el.addEventListener("pointerdown", (e) => (down = { x: e.clientX, y: e.clientY }));
+  el.addEventListener("click", (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 3 && inPlot(e)) app.inspect(valueAt(e));
   });
   el.addEventListener(
     "wheel",

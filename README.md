@@ -26,6 +26,7 @@ All views share the encoding selection, the decoder mode and the value inspector
 - **Decoders**: *Lenient* accepts over-long forms where real decoders do (see [Encodings](#encodings)); *Strict* accepts only the canonical form.
 - **Small multiples / Overlay**: one panel per encoding, or all in one plot (best with three or fewer encodings).
 - The strip under each plot shows which share of the byte sequences at that x is valid.
+- **Cursor**: a horizontal line at the value under the pointer; the tooltip lists every byte sequence that decodes to it (per encoding, with the count) and marks them in the plot. Clicking puts the value into *Inspect a value*. Holding Shift switches to a vertical cursor at the byte sequence under the pointer, with what it decodes to.
 
 Plots are sampled, not enumerated: per pixel column the view decodes up to 48 byte sequences, and per pixel row it encodes up to 32 values into every sequence that decodes to them. Ranges with fewer integers than that are enumerated exactly.
 

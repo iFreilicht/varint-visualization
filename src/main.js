@@ -172,6 +172,7 @@ const app = {
     state.range = r ? clampRange(r) : null;
     scheduleRender();
   },
+  inspect: setInspect,
   tooltip(t) {
     if (!t) {
       tooltipEl.hidden = true;
@@ -182,7 +183,7 @@ const app = {
     h.className = "tt-title";
     h.textContent = t.title;
     tooltipEl.append(h);
-    for (const { enc, items } of t.rows) {
+    for (const { enc, items, label } of t.rows) {
       const row = document.createElement("div");
       row.className = "tt-row";
       const sw = document.createElement("span");
@@ -190,7 +191,7 @@ const app = {
       sw.style.background = encColor(enc);
       const name = document.createElement("span");
       name.className = "tt-name";
-      name.textContent = enc.name;
+      name.textContent = label ?? enc.name;
       const val = document.createElement("span");
       val.className = "tt-val";
       if (items.length === 0) val.textContent = "—";
@@ -222,6 +223,15 @@ const app = {
 
 // ---------------------------------------------------------------------------
 // Inspector table
+
+/** Sets the inspected value (null clears it) and mirrors it into the input. */
+function setInspect(v) {
+  state.inspect = v;
+  const input = document.getElementById("inspect");
+  input.value = v === null ? "" : v.toString();
+  input.setAttribute("aria-invalid", "false");
+  scheduleRender();
+}
 
 function renderInspector() {
   const body = document.querySelector("#inspector tbody");

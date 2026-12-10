@@ -16,8 +16,9 @@ for (const hash of ["view=function&layout=multiples", "view=function&layout=over
   });
 }
 
-test("hover shows the decoded value under the cursor", async ({ page }) => {
+test("shift-hover shows the decoded value under the cursor", async ({ page }) => {
   await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=63488,65536,0,1024");
+  await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // x = 0xf840 is 64/2048 of the way across the plot (plot starts 62 px in, ends 14 px before the edge).
   await page.mouse.move(box.x + 62 + ((box.width - 76) * 64.5) / 2048, box.y + 200);
@@ -32,6 +33,41 @@ test("inspector lists canonical encodings", async ({ page }) => {
   await expect(page.locator("#inspector tbody tr").first()).toContainText("f9 04 d2");
   await page.fill("#inspect", "2^64-1");
   await expect(page.locator("#inspector tbody")).toContainText("ff fe fe fe fe fe fe fe 07");
+});
+
+test("hover shows a horizontal value cursor, click inspects the value", async ({ page }) => {
+  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=0,512,0,512");
+  const box = await page.locator("#chart figure").first().boundingBox();
+  // Plot spans y 26 … h - 26 - 5 - ... ; pick the vertical middle and read the value from the tooltip.
+  await page.mouse.move(box.x + 200, box.y + 150);
+  await expect(page.locator("#tooltip")).toContainText("value = ");
+  await expect(page.locator("#tooltip")).not.toContainText("x = ");
+  const value = (await page.locator("#tooltip .tt-title").innerText()).match(/value = ([\d,]+)/)[1].replace(/,/g, "");
+  await page.mouse.click(box.x + 200, box.y + 150);
+  await expect(page.locator("#inspect")).toHaveValue(value);
+  await expect(page.locator("#inspector tbody tr").first()).toContainText("bijou64");
+  expect(page.url()).toContain(`value=${value}`);
+});
+
+test("the hover cursor is fully cleared when the device pixel ratio is below 1", async ({ browser }) => {
+  const page = await browser.newPage({ deviceScaleFactor: 0.5, viewport: { width: 1400, height: 900 } });
+  await page.goto("/#view=function&layout=overlay&enc=bijou64");
+  const box = await page.locator("#chart figure").first().boundingBox();
+  await page.mouse.move(box.x + 300, box.y + 150);
+  await page.mouse.move(box.x + 300, box.y + 250);
+  await page.mouse.move(box.x + 300, box.y + 252);
+  // Rows of the overlay canvas with any drawn pixel in the right quarter.
+  const rows = await page.locator("#chart canvas.overlay").evaluate((c) => {
+    const w = c.width;
+    const d = c.getContext("2d").getImageData(Math.floor(w * 0.75), 0, Math.floor(w * 0.2), c.height).data;
+    const n = [];
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < Math.floor(w * 0.2); x++) if (d[(y * Math.floor(w * 0.2) + x) * 4 + 3]) { n.push(y); break; }
+    return n;
+  });
+  // The first pointer position (y = 150 CSS px, row 75 at ratio 0.5) must be gone; the current one stays.
+  expect(rows.filter((y) => y < 100)).toEqual([]);
+  expect(rows.length).toBeGreaterThan(0);
+  await page.close();
 });
 
 test("zoom from … to … sets x to the window, keeps the scale and never allows an empty range", async ({ page }) => {
@@ -107,8 +143,9 @@ test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
   expect(after[0]).toBeGreaterThan(1000 + 200);
 });
 
-test("hover on a pixel covering many x picks an x that decodes in every encoding", async ({ page }) => {
+test("shift-hover on a pixel covering many x picks an x that decodes in every encoding", async ({ page }) => {
   await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64,leb128,varu64&range=14,16,0,16");
+  await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // One pixel covers about 90 x here, most of them invalid in at least one encoding.
   const f = (Math.log2(0xf7f8) - 14) / 2;
@@ -117,8 +154,9 @@ test("hover on a pixel covering many x picks an x that decodes in every encoding
   await expect(page.locator("#tooltip")).not.toContainText("invalid");
 });
 
-test("hover anchors on the function closest to the cursor, so each of two disjoint ones can be reached", async ({ page }) => {
+test("shift-hover anchors on the function closest to the cursor, so each of two disjoint ones can be reached", async ({ page }) => {
   await page.goto("/#view=function&x=native&scale=log&layout=overlay&strict=1&enc=vu64,git&range=8,24,0,24");
+  await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   const px = box.x + 62 + ((box.width - 76) * (Math.log2(0xc3a1) - 8)) / 16;
   const valid = { vu64: false, "Git offset varint": false };
