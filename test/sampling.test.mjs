@@ -3,24 +3,30 @@ import assert from "node:assert/strict";
 import { ENCODINGS, byId, toHex } from "../src/encodings.js";
 import { candidates, canonicalValueRange, rng, xOfBytes } from "../src/sampling.js";
 
+const MODES = [];
+for (const index of ["be", "shortlex"]) for (const native of [false, true]) MODES.push({ index, native });
+const SHORTLEX = { index: "shortlex", native: false };
+const NATIVE = { index: "shortlex", native: true };
+
 test("candidates() inverts xOfBytes() in every x mode", () => {
   const r = rng(7);
-  for (const mode of ["be", "shortlex", "native"]) {
+  for (const mode of MODES) {
     for (const enc of ENCODINGS) {
       for (let i = 0; i < 300; i++) {
         const L = enc.lengths[Math.floor(r() * enc.lengths.length)];
         const b = Uint8Array.from({ length: L }, () => Math.floor(r() * 256));
         const found = candidates(enc, xOfBytes(b, mode, enc), mode).some((c) => toHex(c) === toHex(b));
-        assert.ok(found, `${enc.id} ${mode} ${toHex(b)}`);
+        assert.ok(found, `${enc.id} ${mode.index} ${mode.native} ${toHex(b)}`);
       }
     }
   }
 });
 
-test("native mode reverses bytes of little-endian encodings only", () => {
+test("native order reverses bytes of little-endian encodings only", () => {
   const b = Uint8Array.of(1, 2, 3);
-  assert.equal(xOfBytes(b, "native", byId.leb128), xOfBytes(Uint8Array.of(3, 2, 1), "shortlex"));
-  assert.equal(xOfBytes(b, "native", byId.bijou64), xOfBytes(b, "shortlex"));
+  assert.equal(xOfBytes(b, NATIVE, byId.leb128), xOfBytes(Uint8Array.of(3, 2, 1), SHORTLEX));
+  assert.equal(xOfBytes(b, NATIVE, byId.bijou64), xOfBytes(b, SHORTLEX));
+  assert.equal(xOfBytes(b, { index: "be", native: true }, byId.leb128), 0x030201n);
   assert.deepEqual(ENCODINGS.filter((e) => e.littleEndian).map((e) => e.id), ["leb128", "vu64", "vu128", "u64le"]);
 });
 
@@ -30,7 +36,7 @@ test("native x grows with the value for canonical encodings of little-endian for
     let prev = -1n;
     for (let bits = 0; bits < 64; bits++) {
       for (const v of [1n << BigInt(bits), (2n << BigInt(bits)) - 1n]) {
-        const x = xOfBytes(enc.encode(v), "native", enc);
+        const x = xOfBytes(enc.encode(v), NATIVE, enc);
         assert.ok(x >= prev, `${id} ${v}`);
         prev = x;
       }
@@ -40,7 +46,7 @@ test("native x grows with the value for canonical encodings of little-endian for
 
 test("canonicalValueRange() matches brute force over small x windows", () => {
   const r = rng(11);
-  for (const mode of ["be", "shortlex", "native"]) {
+  for (const mode of MODES) {
     for (const enc of ENCODINGS) {
       for (let i = 0; i < 5; i++) {
         const a = BigInt(Math.floor(r() * 70000));
@@ -57,7 +63,7 @@ test("canonicalValueRange() matches brute force over small x windows", () => {
           }
         }
         const got = canonicalValueRange(enc, mode, a, b);
-        assert.deepEqual(got, min === null ? null : [min, max], `${enc.id} ${mode} ${a}..${b}`);
+        assert.deepEqual(got, min === null ? null : [min, max], `${enc.id} ${mode.index} ${mode.native} ${a}..${b}`);
       }
     }
   }

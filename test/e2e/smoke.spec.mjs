@@ -7,7 +7,7 @@ function collectErrors(page) {
   return errors;
 }
 
-for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&strict=1", "view=function&layout=multiples&x=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
+for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&order=wire&strict=1", "view=function&layout=multiples&x=be&order=wire&order=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
   test(`renders ${hash} without errors`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(`/#${hash}`);
@@ -17,7 +17,7 @@ for (const hash of ["view=function&layout=multiples", "view=function&layout=over
 }
 
 test("shift-hover shows the decoded value under the cursor", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=63488,65536,0,1024");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=63488,65536,0,1024");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // x = 0xf840 is 64/2048 of the way across the plot (plot starts 62 px in, ends 14 px before the edge).
@@ -36,7 +36,7 @@ test("inspector lists canonical encodings", async ({ page }) => {
 });
 
 test("hover shows a horizontal value cursor, click inspects the value", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=0,512,0,512");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=0,512,0,512");
   const box = await page.locator("#chart figure").first().boundingBox();
   // Plot spans y 26 … h - 26 - 5 - ... ; pick the vertical middle and read the value from the tooltip.
   await page.mouse.move(box.x + 200, box.y + 150);
@@ -71,7 +71,7 @@ test("the hover cursor is fully cleared when the device pixel ratio is below 1",
 });
 
 test("inspector shows value + 1 next to the value, one x column that follows the x mode, and native byte order", async ({ page }) => {
-  await page.goto("/#view=function&x=be&enc=bijou64,leb128&value=247");
+  await page.goto("/#view=function&x=be&order=wire&enc=bijou64,leb128&value=247");
   await expect(page.locator("#inspect-v tbody tr").first()).toContainText("f7");
   await expect(page.locator("#inspect-next tbody tr").first()).toContainText("f8 00");
   await expect(page.locator("#inspect-v thead th")).toHaveCount(5);
@@ -79,8 +79,9 @@ test("inspector shows value + 1 next to the value, one x column that follows the
   await page.fill("#inspect", "300");
   // LEB128 300 = ac 02; native shortlex shows it most significant byte first.
   await expect(page.locator("#inspect-v tbody tr").nth(1)).toContainText("ac 02");
-  await page.check('input[name="xmode"][value="native"]');
-  await expect(page.locator("#inspect-v thead th").last()).toHaveText("x (native shortlex)");
+  await page.check('input[name="xmode"][value="shortlex"]');
+  await expect(page.locator("#inspect-v thead th").last()).toHaveText("x (shortlex index)");
+  await page.check('input[name="xorder"][value="native"]');
   await expect(page.locator("#inspect-v tbody tr").nth(1)).toContainText("02 ac");
   await expect(page.locator("#inspect-v tbody tr").first()).toContainText("f8 34");
 });
@@ -105,7 +106,7 @@ test("inspect buttons and arrow keys step the value; the table counts representa
 });
 
 test("zoom from … to … sets x to the window, keeps the scale and never allows an empty range", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64");
   await page.selectOption("#zoom-from", "1");
   await page.selectOption("#zoom-to", "2");
   // x = 256 … 65535, scale unchanged.
@@ -119,7 +120,7 @@ test("zoom from … to … sets x to the window, keeps the scale and never allow
 });
 
 test("zoom selects follow the current range, also after a reload", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64");
   await expect(page.locator("#zoom-from")).toHaveValue("0");
   await expect(page.locator("#zoom-to")).toHaveValue("10");
   await page.selectOption("#zoom-from", "1");
@@ -128,7 +129,7 @@ test("zoom selects follow the current range, also after a reload", async ({ page
   await page.reload();
   await expect(page.locator("#zoom-from")).toHaveValue("1");
   await expect(page.locator("#zoom-to")).toHaveValue("3");
-  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64&range=3.3,19.5,0,10");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64&range=3.3,19.5,0,10");
   await page.reload();
   await expect(page.locator("#zoom-from")).toHaveValue("");
   await expect(page.locator("#zoom-to")).toHaveValue("");
@@ -137,7 +138,7 @@ test("zoom selects follow the current range, also after a reload", async ({ page
 });
 
 test("zoom selects keep both ends when only one changes, in every x mode and scale", async ({ page }) => {
-  for (const x of ["be", "shortlex", "native"]) {
+  for (const x of ["be", "shortlex"]) {
     for (const scale of ["log", "linear"]) {
       await page.goto("about:blank");
       await page.goto(`/#view=function&x=${x}&scale=${scale}&layout=overlay&enc=bijou64`);
@@ -151,14 +152,14 @@ test("zoom selects keep both ends when only one changes, in every x mode and sca
   }
   // From a custom range, changing one end keeps the other at the full extent.
   await page.goto("about:blank");
-  await page.goto("/#view=function&x=be&scale=log&layout=overlay&enc=bijou64&range=3.3,19.5,0,10");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&enc=bijou64&range=3.3,19.5,0,10");
   await page.selectOption("#zoom-to", "3");
   await expect(page.locator("#zoom-from")).toHaveValue("0");
   await expect(page.locator("#zoom-to")).toHaveValue("3");
 });
 
 test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64&range=1000%2C5000%2C1000%2C5000");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64&range=1000%2C5000%2C1000%2C5000");
   const range = () => new URL(page.url()).hash.match(/range=([^&]*)/)?.[1];
   const before = range();
   const box = await page.locator("#chart figure").first().boundingBox();
@@ -178,7 +179,7 @@ test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
 });
 
 test("shift-hover on a pixel covering many x picks an x that decodes in every encoding", async ({ page }) => {
-  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64,leb128,varu64&range=14,16,0,16");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64,leb128,varu64&range=14,16,0,16");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // One pixel covers about 90 x here, most of them invalid in at least one encoding.
@@ -189,7 +190,7 @@ test("shift-hover on a pixel covering many x picks an x that decodes in every en
 });
 
 test("shift-hover anchors on the function closest to the cursor, so each of two disjoint ones can be reached", async ({ page }) => {
-  await page.goto("/#view=function&x=native&scale=log&layout=overlay&strict=1&enc=vu64,git&range=8,24,0,24");
+  await page.goto("/#view=function&x=shortlex&order=native&scale=log&layout=overlay&strict=1&enc=vu64,git&range=8,24,0,24");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   const px = box.x + 62 + ((box.width - 76) * (Math.log2(0xc3a1) - 8)) / 16;

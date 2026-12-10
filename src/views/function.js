@@ -12,7 +12,7 @@ const MAX_LISTED = 6;
 function compute(encs, state, w, h) {
   const { x0, x1, y0, y1 } = state.range;
   const S = SCALES[state.scale];
-  const results = encs.map((enc) => ({ enc, points: new Uint8Array(w * h), valid: new Float32Array(w).fill(NaN), maxX: maxX(enc, state.xMode) }));
+  const results = encs.map((enc) => ({ enc, points: new Uint8Array(w * h), valid: new Float32Array(w).fill(NaN), maxX: maxX(enc, state.x) }));
   const rowOf = (y) => {
     const py = Math.floor(h - ((S.fwd(y) - y0) / (y1 - y0)) * h);
     return py === h ? h - 1 : py;
@@ -31,7 +31,7 @@ function compute(encs, state, w, h) {
       let nValid = 0;
       const n = sampleRange(lo, end, SAMPLES_PER_COLUMN, c * 7919 + i * 104729, (x) => {
         let any = false;
-        for (const b of candidates(r.enc, x, state.xMode)) {
+        for (const b of candidates(r.enc, x, state.x)) {
           const y = r.enc.decode(b, state.strict);
           if (y === null) continue;
           any = true;
@@ -58,7 +58,7 @@ function compute(encs, state, w, h) {
         const py = rowOf(v);
         if (py < 0 || py >= h) return;
         for (const b of r.enc.variants(v, state.strict)) {
-          const c = colOf(xOfBytes(b, state.xMode, r.enc));
+          const c = colOf(xOfBytes(b, state.x, r.enc));
           if (c >= 0 && c < w) r.points[py * w + c] = 1;
         }
       });
@@ -146,10 +146,10 @@ function panel(encs, state, w, h, title, app) {
   ctx.textBaseline = "alphabetic";
   ctx.fillText(title, M.left, 16);
   const unit = state.scale === "log" ? " (+1, log₂)" : "";
+  const order = state.xOrder === "native" ? "native byte order" : "written byte order";
   const xLabel = {
-    be: `x: bytes as big-endian integer${unit}`,
-    shortlex: `x: shortlex index of byte sequence${unit}`,
-    native: `x: shortlex index, native byte order${unit}`,
+    be: `x: bytes as integer, ${order}${unit}`,
+    shortlex: `x: shortlex index, ${order}${unit}`,
   }[state.xMode];
   drawAxes(ctx, plot, state, xLabel, `y: decoded value${unit}`);
 
@@ -221,14 +221,14 @@ function findX(encs, state, S, plot, c, x, uy) {
   for (const enc of encs) {
     if (vLo > enc.maxValue) continue;
     sampleRange(vLo, vHi > enc.maxValue ? enc.maxValue + 1n : vHi, HOVER_Y_SAMPLES, c, (v) => {
-      for (const b of enc.variants(v, state.strict)) add(xOfBytes(b, state.xMode, enc));
+      for (const b of enc.variants(v, state.strict)) add(xOfBytes(b, state.x, enc));
     });
   }
   // dist[i][j]: distance in axis units from the cursor to the nearest value encs[j] decodes to at xs[i].
   const dist = xs.map((xx) =>
     encs.map((enc) => {
       let d = Infinity;
-      for (const b of candidates(enc, xx, state.xMode)) {
+      for (const b of candidates(enc, xx, state.x)) {
         const y = enc.decode(b, state.strict);
         if (y !== null) d = Math.min(d, Math.abs(S.fwd(y) - uy));
       }
@@ -293,7 +293,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.setLineDash([]);
     for (const enc of encs) {
       for (const b of enc.variants(state.inspect, state.strict)) {
-        const [px] = fromU(S.fwd(xOfBytes(b, state.xMode, enc)), 0);
+        const [px] = fromU(S.fwd(xOfBytes(b, state.x, enc)), 0);
         ring(px, py, encColor(enc), false);
       }
     }
@@ -338,7 +338,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.clip();
     const rows = encs.map((enc) => {
       const all = value > enc.maxValue ? [] : enc.variants(value, state.strict);
-      for (const b of all) ring(fromU(S.fwd(xOfBytes(b, state.xMode, enc)), 0)[0], py, encColor(enc), true);
+      for (const b of all) ring(fromU(S.fwd(xOfBytes(b, state.x, enc)), 0)[0], py, encColor(enc), true);
       const items = all.slice(0, MAX_LISTED).map((b) => ({ bytes: toHex(b), plain: true }));
       if (all.length > MAX_LISTED) items.push({ bytes: `… ${all.length - MAX_LISTED} more`, plain: true });
       return { enc, label: `${enc.name} (${all.length})`, items };
@@ -360,7 +360,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.stroke();
     const rows = [];
     for (const enc of encs) {
-      const all = candidates(enc, x, state.xMode).map((b) => {
+      const all = candidates(enc, x, state.x).map((b) => {
         const y = enc.decode(b, state.strict);
         if (y !== null) ring(px, fromU(0, S.fwd(y))[1], encColor(enc), true);
         return { bytes: toHex(b), value: y === null ? null : fmtValue(y) };

@@ -35,7 +35,11 @@
         <legend>x axis</legend>
         <label title="The byte sequence read as one big-endian integer"><input type="radio" name="xmode" value="be" /> Bytes as integer</label>
         <label title="Sequences ordered by length, then lexicographically: every sequence gets its own x"><input type="radio" name="xmode" value="shortlex" /> Shortlex index</label>
-        <label title="Shortlex, but little-endian encodings compare their bytes last to first, so each encoding is ordered by its own most significant byte"><input type="radio" name="xmode" value="native" /> Native shortlex</label>
+      </fieldset>
+      <fieldset data-for-view="function">
+        <legend>Byte order</legend>
+        <label title="Little-endian encodings are read last to first, so each encoding is ordered by its own most significant byte"><input type="radio" name="xorder" value="native" /> Native</label>
+        <label title="Every encoding is read in the order its bytes are written"><input type="radio" name="xorder" value="wire" /> As written</label>
       </fieldset>
       <fieldset data-for-view="function lengths">
         <legend>Scale</legend>

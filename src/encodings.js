@@ -6,7 +6,7 @@
 // encode(value) returns the canonical (shortest) sequence, or null if the value is not encodable.
 // lead(b, strict) returns the total sequence lengths a sequence starting with byte b can have.
 // variants(v, strict) returns every sequence that decodes to v (only the canonical one when strict).
-// littleEndian is true when the last byte of a sequence is the most significant one (the "native" x mode then sorts by it).
+// littleEndian is true when the last byte of a sequence is the most significant one (the native byte order then sorts by it).
 
 export const U64_MAX = (1n << 64n) - 1n;
 

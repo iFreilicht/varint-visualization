@@ -9,7 +9,8 @@ const VIEWS = { function: functionView, lengths: lengthsView, bytemap: bytemapVi
 
 const state = {
   view: "function",
-  xMode: "native",
+  xMode: "shortlex",
+  xOrder: "native",
   scale: "log",
   layout: "overlay",
   strict: false,
@@ -17,6 +18,10 @@ const state = {
   enabled: new Set(ENCODINGS.map((e) => e.id)),
   range: null,
   inspect: null,
+  /** The x mode in the form src/sampling.js takes. */
+  get x() {
+    return { index: this.xMode, native: this.xOrder === "native" };
+  },
   get encodings() {
     return ENCODINGS.filter((e) => this.enabled.has(e.id));
   },
@@ -28,7 +33,8 @@ const state = {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (VIEWS[p.get("view")]) state.view = p.get("view");
-  if (["be", "shortlex", "native"].includes(p.get("x"))) state.xMode = p.get("x");
+  if (["be", "shortlex"].includes(p.get("x"))) state.xMode = p.get("x");
+  if (["native", "wire"].includes(p.get("order"))) state.xOrder = p.get("order");
   if (SCALES[p.get("scale")]) state.scale = p.get("scale");
   if (["multiples", "overlay"].includes(p.get("layout"))) state.layout = p.get("layout");
   if (p.has("strict")) state.strict = p.get("strict") === "1";
@@ -45,6 +51,7 @@ function writeHash() {
   const p = new URLSearchParams();
   p.set("view", state.view);
   p.set("x", state.xMode);
+  p.set("order", state.xOrder);
   p.set("scale", state.scale);
   p.set("layout", state.layout);
   p.set("strict", state.strict ? "1" : "0");
@@ -116,7 +123,7 @@ function defaultRange() {
   const S = SCALES[state.scale];
   return {
     x0: 0,
-    x1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxX(e, state.xMode)))), 0.01) - 1),
+    x1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxX(e, state.x)))), 0.01) - 1),
     y0: 0,
     y1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(e.maxValue)))) - 1),
   };
@@ -242,7 +249,7 @@ function stepInspect(delta) {
   setInspect(v < 0n ? 0n : v > MAX_VALUE ? MAX_VALUE : v);
 }
 
-const X_HEADERS = { be: "x (bytes as integer)", shortlex: "x (shortlex index)", native: "x (native shortlex)" };
+const X_HEADERS = { be: "x (bytes as integer)", shortlex: "x (shortlex index)" };
 
 /** A table of v in every selected encoding; the bytes and x follow the selected x mode. */
 function inspectTable(id, title, v) {
@@ -251,7 +258,7 @@ function inspectTable(id, title, v) {
   const h = document.createElement("h3");
   h.textContent = `${title} = ${fmtValue(v)}`;
   const table = document.createElement("table");
-  const head = ["Encoding", state.xMode === "native" ? "Canonical bytes (native order)" : "Canonical bytes", "Length", "Representations", X_HEADERS[state.xMode]];
+  const head = ["Encoding", state.xOrder === "native" ? "Canonical bytes (native order)" : "Canonical bytes", "Length", "Representations", X_HEADERS[state.xMode]];
   const tr0 = document.createElement("tr");
   for (const t of head) tr0.append(Object.assign(document.createElement("th"), { scope: "col", textContent: t }));
   tr0.children[3].title = "How many byte sequences decode to this value (with the selected decoder mode)";
@@ -260,8 +267,8 @@ function inspectTable(id, title, v) {
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
     const b = v > enc.maxValue ? null : enc.encode(v);
-    const shown = b && reversed(enc, state.xMode) ? Array.from(b).reverse() : b;
-    const cells = [enc.name, b ? toHex(shown) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, state.xMode, enc)) : ""];
+    const shown = b && reversed(enc, state.x) ? Array.from(b).reverse() : b;
+    const cells = [enc.name, b ? toHex(shown) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, state.x, enc)) : ""];
     cells.forEach((c, i) => {
       const td = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) {
@@ -302,14 +309,14 @@ function syncRadios() {
   }
 }
 
-const RADIOS = { view: "view", xmode: "xMode", scale: "scale", layout: "layout", strict: "strict" };
+const RADIOS = { view: "view", xmode: "xMode", xorder: "xOrder", scale: "scale", layout: "layout", strict: "strict" };
 
 function bindRadio(name, key, map = (v) => v) {
   for (const input of document.querySelectorAll(`input[name="${name}"]`)) {
     input.addEventListener("change", () => {
       const old = state[key];
       state[key] = map(input.value);
-      if (key === "xMode") app.setRange(null);
+      if (key === "xMode" || key === "xOrder") app.setRange(null);
       if (key === "scale" && state.range) state.range = convertRange(state.range, old, state.scale);
       scheduleRender();
     });
@@ -370,7 +377,7 @@ function applyZoom() {
   let vmin = null;
   let vmax = null;
   for (const enc of encs) {
-    const r = canonicalValueRange(enc, state.xMode, lo, hi);
+    const r = canonicalValueRange(enc, state.x, lo, hi);
     if (!r) continue;
     if (vmin === null || r[0] < vmin) vmin = r[0];
     if (vmax === null || r[1] > vmax) vmax = r[1];
@@ -393,6 +400,7 @@ function applyZoom() {
 function initControls() {
   bindRadio("view", "view");
   bindRadio("xmode", "xMode");
+  bindRadio("xorder", "xOrder");
   bindRadio("scale", "scale");
   bindRadio("layout", "layout");
   bindRadio("strict", "strict", (v) => v === "1");

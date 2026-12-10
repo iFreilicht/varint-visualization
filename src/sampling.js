@@ -1,13 +1,15 @@
 // Mapping between byte sequences, plot coordinates and samples.
 //
 // Both axes use t = log2(v + 1), so 0 maps to t = 0 and the byte boundary 2^(8k) − 1 maps to t = 8k.
-// The x position of a byte sequence depends on the x mode:
+// The x position of a byte sequence depends on the x mode { index, native }.
+// mode.index:
 //   "be":       the bytes read as one big-endian integer (leading zero bytes are not visible,
 //               so one x can stand for sequences of several lengths),
 //   "shortlex": the index of the sequence when all sequences are ordered by length, then
-//               lexicographically (every sequence has its own x),
-//   "native":   shortlex, but the bytes of little-endian encodings are compared last to first,
-//               so their most significant byte is the primary key like in the big-endian ones.
+//               lexicographically (every sequence has its own x).
+// mode.native: the bytes of little-endian encodings are read last to first, so their most
+//               significant byte is the primary key like in the big-endian ones; false reads
+//               every encoding's bytes in the order they are written.
 
 export const tOf = (v) => Math.log2(Number(v) + 1);
 
@@ -48,17 +50,17 @@ export const SHORTLEX_START = [0n, 0n];
 for (let L = 2; L <= 11; L++) SHORTLEX_START[L] = SHORTLEX_START[L - 1] + (1n << BigInt(8 * (L - 1)));
 
 /** Whether mode reads the bytes of enc last to first. */
-export const reversed = (enc, mode) => mode === "native" && enc.littleEndian === true;
+export const reversed = (enc, mode) => mode.native && enc.littleEndian === true;
 
 export function xOfBytes(bytes, mode, enc) {
   let v = 0n;
   for (const b of reversed(enc, mode) ? Array.from(bytes).reverse() : bytes) v = (v << 8n) | BigInt(b);
-  return mode === "be" ? v : SHORTLEX_START[bytes.length] + v;
+  return mode.index === "be" ? v : SHORTLEX_START[bytes.length] + v;
 }
 
 export function maxX(enc, mode) {
   const L = Math.max(...enc.lengths);
-  return mode === "be" ? (1n << BigInt(8 * L)) - 1n : SHORTLEX_START[L + 1] - 1n;
+  return mode.index === "be" ? (1n << BigInt(8 * L)) - 1n : SHORTLEX_START[L + 1] - 1n;
 }
 
 function hexBytes(v, minLen) {
@@ -73,7 +75,7 @@ function hexBytes(v, minLen) {
 
 /** The byte sequences an encoding could have at position x. */
 export function candidates(enc, x, mode) {
-  if (mode === "be") {
+  if (mode.index === "be") {
     const raw = hexBytes(x, 1);
     const out = [];
     for (const L of enc.lengths) {
@@ -85,7 +87,7 @@ export function candidates(enc, x, mode) {
         out.push(b);
       }
     }
-    return out;
+    return reversed(enc, mode) ? out.map((b) => b.slice().reverse()) : out;
   }
   let L = 1;
   while (L < 10 && SHORTLEX_START[L + 1] <= x) L++;
@@ -187,7 +189,7 @@ export function canonicalValueRange(enc, mode, xlo, xhi) {
     return a - 1n;
   };
   for (const { lo, hi } of lengthIntervals(enc)) {
-    if (!enc.littleEndian || mode === "native") {
+    if (!enc.littleEndian || reversed(enc, mode)) {
       // x grows with the value within one length.
       const first = snapUp(enc, lastTrue(lo, hi, (v) => (xAt(v) ?? 1n << 200n) < xlo) + 1n);
       const last = lastTrue(lo, hi, (v) => (xAt(v) ?? 1n << 200n) <= xhi);
