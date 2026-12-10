@@ -256,7 +256,7 @@ function inspectTable(id, title, v) {
   const section = document.createElement("div");
   section.id = id;
   const h = document.createElement("h3");
-  h.textContent = `${title} = ${fmtValue(v)}`;
+  h.textContent = `${title} = ${fmtValue(v)}${v < 1_000_000_000_000n ? ` = 0x${v.toString(16)}` : ""}`;
   const table = document.createElement("table");
   const head = ["Encoding", state.xOrder === "native" ? "Canonical bytes (native order)" : "Canonical bytes", "Length", "Representations", X_HEADERS[state.xMode]];
   const tr0 = document.createElement("tr");
