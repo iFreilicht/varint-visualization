@@ -5,6 +5,7 @@
 // decoder demands (or that a careful implementation would add); formats without such checks ignore it.
 // encode(value) returns the canonical (shortest) sequence, or null if the value is not encodable.
 // lead(b, strict) returns the total sequence lengths a sequence starting with byte b can have.
+// variants(v, strict) returns every sequence that decodes to v (only the canonical one when strict).
 
 export const U64_MAX = (1n << 64n) - 1n;
 export const U128_MAX = (1n << 128n) - 1n;
@@ -102,6 +103,10 @@ const bijou64 = {
     return null;
   },
   lead: (b) => (b < 248 ? [1] : [b - 246]),
+  variants(v) {
+    const b = this.encode(v);
+    return b ? [b] : [];
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -132,6 +137,14 @@ const varu64 = {
     return Uint8Array.of(247 + n, ...writeBE(v, n));
   },
   lead: (b) => (b < 248 ? [1] : [b - 246]),
+  variants(v, strict) {
+    const c = this.encode(v);
+    if (!c || strict) return c ? [c] : [];
+    const out = [c];
+    const n0 = byteLength(v);
+    for (let n = v < 248n ? n0 : n0 + 1; n <= 8; n++) out.push(Uint8Array.of(247 + n, ...writeBE(v, n)));
+    return out;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -174,6 +187,20 @@ const leb128 = {
     return Uint8Array.from(out);
   },
   lead: (b) => (b < 0x80 ? [1] : range(2, 10)),
+  variants(v, strict) {
+    const c = this.encode(v);
+    if (!c || strict) return c ? [c] : [];
+    const out = [c];
+    // Pad with zero groups: … 0x80 0x80 0x00.
+    for (let L = c.length + 1; L <= 10; L++) {
+      const b = new Uint8Array(L).fill(0x80);
+      b.set(c);
+      b[c.length - 1] |= 0x80;
+      b[L - 1] = 0;
+      out.push(b);
+    }
+    return out;
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -205,6 +232,10 @@ const gitVarint = {
     return Uint8Array.from(out);
   },
   lead: (b) => (b < 0x80 ? [1] : range(2, 10)),
+  variants(v) {
+    const b = this.encode(v);
+    return b ? [b] : [];
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -235,15 +266,25 @@ const vu64 = {
     if (v < 0n || v > U64_MAX) return null;
     let L = 1;
     while (L < 9 && v >= 1n << BigInt(7 * L)) L++;
+    return vu64At(v, L);
+  },
+  lead: (b) => [leadingOnes(b) + 1],
+  variants(v, strict) {
+    const c = this.encode(v);
+    if (!c || strict) return c ? [c] : [];
+    return range(c.length, 9).map((L) => vu64At(v, L));
+  },
+};
+
+/** vu64 sequence of length L for v (v must fit). */
+function vu64At(v, L) {
     if (L === 1) return Uint8Array.of(Number(v));
     if (L === 9) return Uint8Array.of(0xff, ...writeLE(v, 8));
     const dataBits = 8 - L;
     const prefix = (0xff << (8 - (L - 1))) & 0xff;
     const first = prefix | Number(v & BigInt((1 << dataBits) - 1));
     return Uint8Array.of(first, ...writeLE(v >> BigInt(dataBits), L - 1));
-  },
-  lead: (b) => [leadingOnes(b) + 1],
-};
+}
 
 // ---------------------------------------------------------------------------
 // vu128 (crate vu128, decode_u64): unary prefix for 1–4 bytes (< 2^28), then 0xF0|(n-1) followed
@@ -276,16 +317,17 @@ const vu128 = {
   },
   encode(v) {
     if (v < 0n || v > U64_MAX) return null;
-    for (let L = 1; L <= 4; L++) {
-      if (v < 1n << BigInt(7 * L)) {
-        if (L === 1) return Uint8Array.of(Number(v));
-        const dataBits = 8 - L;
-        const first = ((0xff << (8 - (L - 1))) & 0xff) | Number(v & BigInt((1 << dataBits) - 1));
-        return Uint8Array.of(first, ...writeLE(v >> BigInt(dataBits), L - 1));
-      }
-    }
+    for (let L = 1; L <= 4; L++) if (v < 1n << BigInt(7 * L)) return vu64At(v, L); // same as vu64 up to 4 bytes
     const n = byteLength(v);
     return Uint8Array.of(0xf0 | (n - 1), ...writeLE(v, n));
+  },
+  variants(v, strict) {
+    const c = this.encode(v);
+    if (!c || strict) return c ? [c] : [];
+    const out = [];
+    for (let L = 1; L <= 4; L++) if (v < 1n << BigInt(7 * L)) out.push(vu64At(v, L));
+    for (let n = byteLength(v); n <= 8; n++) out.push(Uint8Array.of(0xf0 | (n - 1), ...writeLE(v, n)));
+    return out;
   },
   lead: (b) => {
     const L0 = leadingOnes(b) + 1;
@@ -299,7 +341,19 @@ const vu128 = {
 // UTF-8. Strict: RFC 3629 (≤ 4 bytes, ≤ U+10FFFF, no overlong forms, no surrogates).
 // Lenient: RFC 2279's original 31-bit, 6-byte form, accepting overlong forms and surrogates.
 
-const UTF8_MIN = [0, 0, 0x80, 0x800, 0x10000, 0x200000, 0x4000000];
+const UTF8_MIN = [0, 0, 0x80, 0x800, 0x10000, 0x200000, 0x4000000, 0x80000000];
+
+/** UTF-8-style sequence of length L for code point n (n must fit; overlong allowed). */
+function utf8At(n, L) {
+  if (L === 1) return Uint8Array.of(n);
+  const out = new Uint8Array(L);
+  for (let i = L - 1; i > 0; i--) {
+    out[i] = 0x80 | (n & 0x3f);
+    n = Math.floor(n / 64);
+  }
+  out[0] = ((0xff00 >> L) & 0xff) | n;
+  return out;
+}
 
 const utf8 = {
   id: "utf8",
@@ -324,7 +378,18 @@ const utf8 = {
   },
   encode(v) {
     if (v < 0n || v > 0x10ffffn || (v >= 0xd800n && v <= 0xdfffn)) return null;
-    return new TextEncoder().encode(String.fromCodePoint(Number(v)));
+    const n = Number(v);
+    return utf8At(n, n < 0x80 ? 1 : n < 0x800 ? 2 : n < 0x10000 ? 3 : 4);
+  },
+  variants(v, strict) {
+    if (strict) {
+      const c = this.encode(v);
+      return c ? [c] : [];
+    }
+    if (v < 0n || v >= 1n << 31n) return [];
+    const n = Number(v);
+    const L0 = UTF8_MIN.findLastIndex((min) => n >= min);
+    return range(L0, 6).map((L) => utf8At(n, L));
   },
   lead: (b, strict) => {
     if (b < 0x80) return [1];
@@ -370,6 +435,11 @@ const utf16 = {
     const lo = 0xdc00 + (u & 0x3ff);
     return Uint8Array.of(hi >> 8, hi & 0xff, lo >> 8, lo & 0xff);
   },
+  variants(v, strict) {
+    if (!strict && v >= 0xd800n && v <= 0xdfffn) return [Uint8Array.of(Number(v >> 8n), Number(v & 0xffn))];
+    const c = this.encode(v);
+    return c ? [c] : [];
+  },
   lead: (b, strict) => (b >= 0xd8 && b <= 0xdb ? (strict ? [4] : [2, 4]) : [2]),
 };
 
@@ -390,6 +460,10 @@ function fixed(id, name, bytes, littleEndian = false) {
     decode: (b) => (b.length !== bytes ? null : littleEndian ? readLE(b) : readBE(b)),
     encode: (v) => (v < 0n || v > max ? null : littleEndian ? writeLE(v, bytes) : writeBE(v, bytes)),
     lead: () => [bytes],
+    variants(v) {
+      const b = this.encode(v);
+      return b ? [b] : [];
+    },
   };
 }
 

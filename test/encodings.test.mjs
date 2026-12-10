@@ -102,3 +102,34 @@ test("lenient decoders accept overlong forms", () => {
   assert.equal(byId.utf16.decode(hex("d8 00"), false), 0xd800n);
   assert.equal(byId.bijou64.decode(hex("f8 00"), false), 248n);
 });
+
+test("variants() lists exactly the sequences that decode to a value", () => {
+  for (const strict of [true, false]) {
+    const seen = new Map(ENCODINGS.map((e) => [e.id, new Set()]));
+    for (const enc of ENCODINGS) {
+      for (const v of [0n, 1n, 127n, 128n, 247n, 248n, 255n, 256n, 0xd800n, 0xffffn, 1n << 28n, 1n << 31n, U64_MAX]) {
+        for (const b of enc.variants(v, strict)) {
+          assert.equal(enc.decode(b, strict), v, `${enc.id} variant ${toHex(b)} of ${v}`);
+          seen.get(enc.id).add(toHex(b));
+        }
+      }
+    }
+    // Every valid 1- and 2-byte sequence must be among its value's variants.
+    for (const enc of ENCODINGS) {
+      for (let a = 0; a < 256; a++) {
+        for (const b of [Uint8Array.of(a), ...Array.from({ length: 256 }, (_, c) => Uint8Array.of(a, c))]) {
+          const v = enc.decode(b, strict);
+          if (v === null) continue;
+          assert.ok(enc.variants(v, strict).some((x) => toHex(x) === toHex(b)), `${enc.id} ${strict} missing ${toHex(b)} for ${v}`);
+        }
+      }
+    }
+    // And a few long ones.
+    const longs = [["leb128", "80 80 80 80 80 80 80 80 80 00"], ["vu128", "f7 05 00 00 00 00 00 00 00"], ["varu64", "ff 00 00 00 00 00 00 00 05"], ["utf8", "fc 80 80 80 80 80"], ["vu64", "ff 00 00 00 00 00 00 00 00"]];
+    for (const [id, h] of longs) {
+      const v = byId[id].decode(hex(h), strict);
+      if (strict) assert.equal(v, null, `${id} ${h} strict`);
+      else assert.ok(byId[id].variants(v, false).some((x) => toHex(x) === h), `${id} ${h}`);
+    }
+  }
+});

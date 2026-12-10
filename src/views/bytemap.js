@@ -1,0 +1,160 @@
+// Byte maps: what each first byte announces, and which two-byte sequences are valid.
+import { tOf } from "../sampling.js";
+import { cssVar, encColor, fmtValue, hatch, lengthColor, makeCanvas, seqColor, sup } from "../chart.js";
+
+const CELL = 18;
+const MAP_BITS = 16; // color scale of the two-byte map: values 0 … 2^16
+
+function leadGrid(enc, state, app) {
+  const size = CELL * 16;
+  const { canvas, ctx } = makeCanvas(size + 22, size + 22);
+  const pattern = hatch(ctx);
+  ctx.font = "10px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = cssVar("--text-secondary");
+  for (let i = 0; i < 16; i++) {
+    ctx.fillText(i.toString(16).toUpperCase(), 22 + i * CELL + CELL / 2, 10);
+    ctx.fillText(`${i.toString(16).toUpperCase()}_`, 10, 22 + i * CELL + CELL / 2);
+  }
+  for (let b = 0; b < 256; b++) {
+    const x = 22 + (b & 15) * CELL;
+    const y = 22 + (b >> 4) * CELL;
+    const lens = enc.lead(b, state.strict);
+    if (lens.length === 0) {
+      ctx.fillStyle = pattern;
+      ctx.fillRect(x, y, CELL - 1, CELL - 1);
+      continue;
+    }
+    const [fill, ink] = lengthColor(lens[0]);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, CELL - 1, CELL - 1);
+    ctx.fillStyle = ink;
+    ctx.fillText(lens.length > 1 ? `${lens[0]}+` : String(lens[0]), x + CELL / 2 - 0.5, y + CELL / 2);
+  }
+  canvas.addEventListener("pointermove", (e) => {
+    const c = Math.floor((e.offsetX - 22) / CELL);
+    const r = Math.floor((e.offsetY - 22) / CELL);
+    if (c < 0 || c > 15 || r < 0 || r > 15) return app.tooltip(null);
+    const b = r * 16 + c;
+    const lens = enc.lead(b, state.strict);
+    const what = lens.length === 0 ? "cannot start a sequence" : lens.length === 1 && lens[0] === 1 && enc.decode(Uint8Array.of(b), state.strict) !== null ? `single byte, value ${enc.decode(Uint8Array.of(b), state.strict)}` : `starts a sequence of ${lens.length > 1 ? `${lens[0]}–${lens.at(-1)}` : lens[0]} bytes`;
+    app.tooltip({ x: e.clientX, y: e.clientY, title: `${enc.name}: first byte ${b.toString(16).padStart(2, "0")}`, rows: [{ enc, items: [{ bytes: what, value: null, plain: true }] }] });
+  });
+  canvas.addEventListener("pointerleave", () => app.tooltip(null));
+  return canvas;
+}
+
+function pairMap(enc, state, app) {
+  const { canvas, ctx } = makeCanvas(256 + 30, 256 + 22);
+  ctx.font = "10px system-ui, sans-serif";
+  ctx.fillStyle = cssVar("--text-secondary");
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  for (let i = 0; i < 16; i += 4) {
+    ctx.fillText(`${i.toString(16).toUpperCase()}0`, 30 + i * 16 + 8, 10);
+    ctx.fillText(`${i.toString(16).toUpperCase()}0`, 10, 22 + i * 16 + 8);
+  }
+  const img = ctx.createImageData(256, 256);
+  const bg = cssVar("--map-invalid");
+  const bgRgb = [1, 3, 5].map((i) => parseInt(bg.substr(i, 2), 16));
+  const buf = new Uint8Array(2);
+  const rowValid = new Uint8Array(256);
+  for (let a = 0; a < 256; a++) {
+    for (let b = 0; b < 256; b++) {
+      buf[0] = a;
+      buf[1] = b;
+      const v = enc.decode(buf, state.strict);
+      if (v !== null) rowValid[a] = 1;
+      const rgb = v === null ? bgRgb : seqColor(tOf(v) / MAP_BITS);
+      const o = (a * 256 + b) * 4;
+      img.data[o] = rgb[0];
+      img.data[o + 1] = rgb[1];
+      img.data[o + 2] = rgb[2];
+      img.data[o + 3] = 255;
+    }
+  }
+  // putImageData ignores the transform; draw via a temporary canvas so it scales with the DPR.
+  const tmp = document.createElement("canvas");
+  tmp.width = tmp.height = 256;
+  tmp.getContext("2d").putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, 30, 22, 256, 256);
+  // Strip left of the map marking first bytes with at least one valid two-byte sequence.
+  ctx.fillStyle = cssVar("--strip-bg");
+  ctx.fillRect(21, 22, 5, 256);
+  ctx.fillStyle = encColor(enc);
+  for (let a = 0; a < 256; a++) if (rowValid[a]) ctx.fillRect(21, 22 + a, 5, 1);
+  canvas.addEventListener("pointermove", (e) => {
+    const b = Math.floor(e.offsetX - 30);
+    const a = Math.floor(e.offsetY - 22);
+    if (a < 0 || a > 255 || b < 0 || b > 255) return app.tooltip(null);
+    const v = enc.decode(Uint8Array.of(a, b), state.strict);
+    const hex = `${a.toString(16).padStart(2, "0")} ${b.toString(16).padStart(2, "0")}`;
+    app.tooltip({ x: e.clientX, y: e.clientY, title: `${enc.name}: two-byte sequence`, rows: [{ enc, items: [{ bytes: hex, value: v === null ? null : fmtValue(v) }] }] });
+  });
+  canvas.addEventListener("pointerleave", () => app.tooltip(null));
+  return canvas;
+}
+
+function colorbar() {
+  const { canvas, ctx } = makeCanvas(300, 34);
+  for (let x = 0; x < 256; x++) {
+    const [r, g, b] = seqColor(x / 255);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(22 + x, 0, 1, 12);
+  }
+  ctx.font = "10px system-ui, sans-serif";
+  ctx.fillStyle = cssVar("--text-secondary");
+  ctx.textBaseline = "top";
+  ctx.textAlign = "center";
+  for (let k = 0; k <= MAP_BITS; k += 4) ctx.fillText(k === 0 ? "0" : `2${sup(k)}`, 22 + (k / MAP_BITS) * 255, 16);
+  return canvas;
+}
+
+export function render(root, state, app) {
+  const legend = document.createElement("div");
+  legend.className = "bytemap-legend";
+  const lens = document.createElement("div");
+  lens.className = "swatches";
+  lens.append("First byte → sequence length: ");
+  for (const L of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    const [fill, ink] = lengthColor(L);
+    const s = document.createElement("span");
+    s.className = "swatch-cell";
+    s.style.background = fill;
+    s.style.color = ink;
+    s.textContent = L;
+    lens.append(s);
+  }
+  const inv = document.createElement("span");
+  inv.className = "swatch-cell invalid";
+  inv.title = "invalid";
+  lens.append(" ", inv, " invalid, “n+” several lengths possible");
+  const cb = document.createElement("div");
+  cb.className = "swatches";
+  cb.append("Two-byte sequences → decoded value (+1, log₂); background = invalid", colorbar());
+  legend.append(lens, cb);
+  root.append(legend);
+
+  const grid = document.createElement("div");
+  grid.className = "bytemaps";
+  for (const enc of state.encodings) {
+    const card = document.createElement("figure");
+    card.className = "bytemap";
+    const h = document.createElement("figcaption");
+    h.innerHTML = `<strong></strong> <span class="muted"></span>`;
+    h.firstChild.textContent = enc.name;
+    h.lastChild.textContent = enc.description;
+    const maps = document.createElement("div");
+    maps.className = "maps";
+    const l = document.createElement("div");
+    l.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "first byte (row = high nibble)" }), leadGrid(enc, state, app));
+    const r = document.createElement("div");
+    r.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "two-byte sequences (row = 1st, column = 2nd byte; strip = row has a valid one)" }), pairMap(enc, state, app));
+    maps.append(l, r);
+    card.append(h, maps);
+    grid.append(card);
+  }
+  root.append(grid);
+}

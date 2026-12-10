@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Varint encodings as functions</title>
+    <link rel="stylesheet" href="src/style.css" />
+    <script type="module" src="src/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="titlebar">
+        <h1>Variable-length integer encodings as functions</h1>
+        <label>Theme
+          <select id="theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </div>
+      <p class="lede">
+        Every encoding maps byte sequences to numbers. The function plot puts the byte sequence on x and the decoded number on y, both on log₂ scales (offset by 1 so 0 fits). Dots are valid sequences; the strip under each plot shows which share of the sequences at that x is valid. The dashed line is y = x.
+      </p>
+    </header>
+
+    <form id="controls" onsubmit="return false">
+      <fieldset>
+        <legend>View</legend>
+        <label><input type="radio" name="view" value="function" /> Function plot</label>
+        <label><input type="radio" name="view" value="lengths" /> Encoded length</label>
+        <label><input type="radio" name="view" value="bytemap" /> Byte maps</label>
+      </fieldset>
+      <fieldset data-for-view="function">
+        <legend>x axis</legend>
+        <label title="The byte sequence read as one big-endian integer"><input type="radio" name="xmode" value="be" /> Bytes as integer</label>
+        <label title="Sequences ordered by length, then lexicographically: every sequence gets its own x"><input type="radio" name="xmode" value="shortlex" /> Shortlex index</label>
+      </fieldset>
+      <fieldset data-for-view="function lengths">
+        <legend>Scale</legend>
+        <label title="log₂(v + 1) on both axes"><input type="radio" name="scale" value="log" /> log₂</label>
+        <label><input type="radio" name="scale" value="linear" /> Linear</label>
+      </fieldset>
+      <fieldset data-for-view="function">
+        <legend>Layout</legend>
+        <label><input type="radio" name="layout" value="multiples" /> Small multiples</label>
+        <label><input type="radio" name="layout" value="overlay" /> Overlay</label>
+      </fieldset>
+      <fieldset>
+        <legend>Decoders</legend>
+        <label title="Accept over-long (non-canonical) forms, as many real decoders do"><input type="radio" name="strict" value="0" /> Lenient</label>
+        <label title="Reject everything but the canonical form"><input type="radio" name="strict" value="1" /> Strict</label>
+      </fieldset>
+      <fieldset class="wide">
+        <legend>Encodings</legend>
+        <div id="encodings"></div>
+      </fieldset>
+    </form>
+
+    <p class="hint" data-for-view="function lengths">
+      Scroll to zoom (Shift: x only, Alt: y only), drag to pan, double-click or <button type="button" id="reset-zoom">reset zoom</button>.
+      <label>Zoom to <select id="presets"><option value="">choose…</option></select></label>
+      Hover for the bytes and values under the cursor.
+    </p>
+    <p class="hint" data-for-view="lengths">Encoded (canonical) length in bytes for every value; hatched = not encodable (UTF surrogates).</p>
+    <p class="hint" data-for-view="bytemap">Left: what each possible first byte announces. Right: every two-byte sequence, colored by the value it decodes to.</p>
+
+    <main id="chart"></main>
+
+    <section id="inspector">
+      <h2><label for="inspect">Inspect a value</label></h2>
+      <p>
+        <input id="inspect" type="text" inputmode="text" placeholder="e.g. 1738, 0xf8, 2^64-1" autocomplete="off" spellcheck="false" />
+        <span id="inspect-status"></span>
+      </p>
+      <p class="hint">Marks the value in the plots and lists its canonical encodings.</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Encoding</th><th scope="col">Canonical bytes</th><th scope="col">Length</th><th scope="col">x (bytes as integer)</th><th scope="col">x (shortlex index)</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <div id="tooltip" role="tooltip" hidden></div>
+  </body>
+</html>
