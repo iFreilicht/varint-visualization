@@ -70,6 +70,25 @@ test("the hover cursor is fully cleared when the device pixel ratio is below 1",
   await page.close();
 });
 
+test("inspect buttons and arrow keys step the value; the table counts representations", async ({ page }) => {
+  await page.goto("/#view=function&strict=0&enc=bijou64,varu64");
+  await page.click("#inspect-inc");
+  await expect(page.locator("#inspect")).toHaveValue("0");
+  await page.fill("#inspect", "247");
+  await page.click("#inspect-inc");
+  await expect(page.locator("#inspect")).toHaveValue("248");
+  await expect(page.locator("#inspector tbody tr").first()).toContainText("f8 00");
+  await page.press("#inspect", "ArrowDown");
+  await expect(page.locator("#inspect")).toHaveValue("247");
+  await page.fill("#inspect", "0");
+  await page.click("#inspect-dec");
+  await expect(page.locator("#inspect")).toHaveValue("0");
+  // Lenient VARU64 accepts f8 00 … ff … for 0, bijou64 only the single byte.
+  const counts = () => page.locator("#inspector tbody tr").evaluateAll((rows) => rows.map((r) => r.children[3].textContent));
+  expect((await counts())[0]).toBe("1");
+  expect(Number((await counts())[1])).toBeGreaterThan(1);
+});
+
 test("zoom from … to … sets x to the window, keeps the scale and never allows an empty range", async ({ page }) => {
   await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64");
   await page.selectOption("#zoom-from", "1");

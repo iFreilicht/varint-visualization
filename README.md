@@ -16,7 +16,7 @@ The page is plain ES modules without a build step; any static file server works.
 
 ## Views
 
-All views share the encoding selection, the decoder mode and the value inspector. The whole view state is kept in the URL hash, so a link reproduces it.
+All views share the encoding selection, the decoder mode and the value inspector (*Inspect a value*: −/+ buttons or ↑/↓ step by one, which makes length boundaries easy to check; the table also counts the byte sequences that decode to the value in the selected decoder mode). The whole view state is kept in the URL hash, so a link reproduces it.
 
 ### Function plot
 

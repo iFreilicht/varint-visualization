@@ -224,6 +224,8 @@ const app = {
 // ---------------------------------------------------------------------------
 // Inspector table
 
+const MAX_VALUE = (1n << 128n) - 1n;
+
 /** Sets the inspected value (null clears it) and mirrors it into the input. */
 function setInspect(v) {
   state.inspect = v;
@@ -231,6 +233,13 @@ function setInspect(v) {
   input.value = v === null ? "" : v.toString();
   input.setAttribute("aria-invalid", "false");
   scheduleRender();
+}
+
+/** Moves the inspected value by delta; an empty or invalid input starts at 0. */
+function stepInspect(delta) {
+  if (state.inspect === null) return setInspect(0n);
+  const v = state.inspect + delta;
+  setInspect(v < 0n ? 0n : v > MAX_VALUE ? MAX_VALUE : v);
 }
 
 function renderInspector() {
@@ -242,7 +251,7 @@ function renderInspector() {
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
     const b = v > enc.maxValue ? null : enc.encode(v);
-    const cells = [enc.name, b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", b ? fmtX(xOfBytes(b, "be", enc)) : "", b ? fmtX(xOfBytes(b, "shortlex", enc)) : "", b ? fmtX(xOfBytes(b, "native", enc)) : ""];
+    const cells = [enc.name, b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, "be", enc)) : "", b ? fmtX(xOfBytes(b, "shortlex", enc)) : "", b ? fmtX(xOfBytes(b, "native", enc)) : ""];
     cells.forEach((c, i) => {
       const td = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) {
@@ -406,6 +415,14 @@ function initControls() {
     input.setAttribute("aria-invalid", input.value.trim() && v === null ? "true" : "false");
     state.inspect = v;
     scheduleRender();
+  });
+
+  document.getElementById("inspect-dec").addEventListener("click", () => stepInspect(-1n));
+  document.getElementById("inspect-inc").addEventListener("click", () => stepInspect(1n));
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    stepInspect(e.key === "ArrowUp" ? 1n : -1n);
   });
 
   let resizeTimer;
