@@ -115,3 +115,20 @@ export function fmtValue(v) {
 export function fmtX(x) {
   return `0x${x.toString(16)}${x < 1_000_000n ? ` (${x})` : ""}`;
 }
+
+// Drag that survives re-renders: setRange rebuilds the chart element, so listen on window instead of the element.
+export function onDrag(el, onMove) {
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const start = { x: e.clientX, y: e.clientY };
+    const move = (ev) => onMove(ev.clientX - start.x, ev.clientY - start.y);
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  });
+}

@@ -86,3 +86,23 @@ test("zoom selects keep both ends when only one changes, in every x mode and sca
   await expect(page.locator("#zoom-from")).toHaveValue("0");
   await expect(page.locator("#zoom-to")).toHaveValue("3");
 });
+
+test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
+  await page.goto("/#view=function&x=be&scale=linear&layout=overlay&strict=0&enc=bijou64&range=1000%2C5000%2C1000%2C5000");
+  const range = () => new URL(page.url()).hash.match(/range=([^&]*)/)?.[1];
+  const before = range();
+  const box = await page.locator("#chart figure").first().boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) {
+    await page.mouse.move(cx - i * 20, cy, { steps: 2 });
+    await page.waitForTimeout(50);
+  }
+  await page.mouse.up();
+  await expect.poll(range).not.toBe(before);
+  const after = decodeURIComponent(range()).split(",").map(Number);
+  // 100 px to the left moves the window right by a sizeable fraction of its width, not by one frame's worth.
+  expect(after[0]).toBeGreaterThan(1000 + 200);
+});

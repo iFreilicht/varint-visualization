@@ -1,6 +1,6 @@
 // Function plot: x = byte sequence, y = decoded value.
 import { candidates, maxX, sampleRange, SCALES, xOfBytes } from "../sampling.js";
-import { cssVar, encColor, fmtValue, fmtX, makeCanvas, ticks } from "../chart.js";
+import { cssVar, encColor, fmtValue, fmtX, makeCanvas, onDrag, ticks } from "../chart.js";
 import { toHex } from "../encodings.js";
 
 const SAMPLES_PER_COLUMN = 48;
@@ -233,20 +233,14 @@ function attachInteraction(el, over, plot, encs, state, app) {
   };
   clear();
 
-  let drag = null;
-  el.addEventListener("pointerdown", (e) => {
-    drag = { x: e.offsetX, y: e.offsetY, range: { ...state.range } };
-    el.setPointerCapture(e.pointerId);
+  const r0 = { ...state.range };
+  onDrag(el, (px, py) => {
+    const dx = (px / plot.w) * (r0.x1 - r0.x0);
+    const dy = (py / plot.h) * (r0.y1 - r0.y0);
+    app.setRange({ x0: r0.x0 - dx, x1: r0.x1 - dx, y0: r0.y0 + dy, y1: r0.y1 + dy });
   });
-  el.addEventListener("pointerup", () => (drag = null));
   el.addEventListener("pointermove", (e) => {
-    if (drag) {
-      const { x0, x1, y0, y1 } = drag.range;
-      const dx = ((e.offsetX - drag.x) / plot.w) * (x1 - x0);
-      const dy = ((e.offsetY - drag.y) / plot.h) * (y1 - y0);
-      app.setRange({ x0: x0 - dx, x1: x1 - dx, y0: y0 + dy, y1: y1 + dy });
-      return;
-    }
+    if (e.buttons) return;
     clear();
     const inside = e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY >= plot.y && e.offsetY <= plot.y + plot.h;
     if (!inside) return app.tooltip(null);

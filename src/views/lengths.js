@@ -1,6 +1,6 @@
 // Encoded length per value: one row per encoding, colored and labeled by byte count.
 import { SCALES } from "../sampling.js";
-import { cssVar, fmtValue, hatch, lengthColor, makeCanvas, ticks } from "../chart.js";
+import { cssVar, fmtValue, hatch, lengthColor, makeCanvas, onDrag, ticks } from "../chart.js";
 import { toHex } from "../encodings.js";
 
 const ROW_H = 28;
@@ -125,17 +125,13 @@ export function render(root, state, app) {
     if (state.inspect !== null) marker(S.fwd(state.inspect), cssVar("--text-primary"), [2, 3]);
   };
   clear();
-  let drag = null;
-  fig.addEventListener("pointerdown", (e) => {
-    drag = { x: e.offsetX, range: { ...state.range } };
-    fig.setPointerCapture(e.pointerId);
+  const r0 = { ...state.range };
+  onDrag(fig, (px) => {
+    const d = (px / plot.w) * (r0.y1 - r0.y0);
+    app.setRange({ ...r0, y0: r0.y0 - d, y1: r0.y1 - d });
   });
-  fig.addEventListener("pointerup", () => (drag = null));
   fig.addEventListener("pointermove", (e) => {
-    if (drag) {
-      const d = ((e.offsetX - drag.x) / plot.w) * (drag.range.y1 - drag.range.y0);
-      return app.setRange({ ...drag.range, y0: drag.range.y0 - d, y1: drag.range.y1 - d });
-    }
+    if (e.buttons) return;
     clear();
     if (e.offsetX < plot.x || e.offsetX > plot.x + plot.w || e.offsetY > plot.y + plot.h) return app.tooltip(null);
     const v = S.floor(toT(e.offsetX));
