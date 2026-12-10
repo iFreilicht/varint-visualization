@@ -7,7 +7,7 @@ function collectErrors(page) {
   return errors;
 }
 
-for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&order=wire&strict=1", "view=function&layout=multiples&x=be&order=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
+for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&order=wire&decoder=strict", "view=function&layout=multiples&x=be&order=native", "view=lengths&scale=linear", "view=bytemap&decoder=strict"]) {
   test(`renders ${hash} without errors`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(`/#${hash}`);
@@ -17,7 +17,7 @@ for (const hash of ["view=function&layout=multiples", "view=function&layout=over
 }
 
 test("shift-hover shows the decoded value under the cursor", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=63488,65536,0,1024");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&decoder=lenient&enc=bijou64,varu64&range=63488,65536,0,1024");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // x = 0xf840 is 64/2048 of the way across the plot (plot starts 62 px in, ends 14 px before the edge).
@@ -36,7 +36,7 @@ test("inspector lists canonical encodings", async ({ page }) => {
 });
 
 test("hover shows a horizontal value cursor, click inspects the value", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64&range=0,512,0,512");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&decoder=lenient&enc=bijou64,varu64&range=0,512,0,512");
   const box = await page.locator("#chart figure").first().boundingBox();
   // Plot spans y 26 … h - 26 - 5 - ... ; pick the vertical middle and read the value from the tooltip.
   await page.mouse.move(box.x + 200, box.y + 150);
@@ -87,7 +87,7 @@ test("inspector shows value + 1 next to the value, one x column that follows the
 });
 
 test("inspect buttons and arrow keys step the value; the table counts representations", async ({ page }) => {
-  await page.goto("/#view=function&strict=0&enc=bijou64,varu64");
+  await page.goto("/#view=function&decoder=lenient&enc=bijou64,varu64");
   await page.click("#inspect-inc");
   await expect(page.locator("#inspect")).toHaveValue("0");
   await page.fill("#inspect", "247");
@@ -106,7 +106,7 @@ test("inspect buttons and arrow keys step the value; the table counts representa
 });
 
 test("zoom from … to … sets x to the window, keeps the scale and never allows an empty range", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64,varu64");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&decoder=lenient&enc=bijou64,varu64");
   await page.selectOption("#zoom-from", "1");
   await page.selectOption("#zoom-to", "2");
   // x = 256 … 65535, scale unchanged.
@@ -120,7 +120,7 @@ test("zoom from … to … sets x to the window, keeps the scale and never allow
 });
 
 test("zoom selects follow the current range, also after a reload", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&decoder=lenient&enc=bijou64");
   await expect(page.locator("#zoom-from")).toHaveValue("0");
   await expect(page.locator("#zoom-to")).toHaveValue("10");
   await page.selectOption("#zoom-from", "1");
@@ -129,7 +129,7 @@ test("zoom selects follow the current range, also after a reload", async ({ page
   await page.reload();
   await expect(page.locator("#zoom-from")).toHaveValue("1");
   await expect(page.locator("#zoom-to")).toHaveValue("3");
-  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64&range=3.3,19.5,0,10");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&decoder=lenient&enc=bijou64&range=3.3,19.5,0,10");
   await page.reload();
   await expect(page.locator("#zoom-from")).toHaveValue("");
   await expect(page.locator("#zoom-to")).toHaveValue("");
@@ -159,7 +159,7 @@ test("zoom selects keep both ends when only one changes, in every x mode and sca
 });
 
 test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&strict=0&enc=bijou64&range=1000%2C5000%2C1000%2C5000");
+  await page.goto("/#view=function&x=be&order=wire&scale=linear&layout=overlay&decoder=lenient&enc=bijou64&range=1000%2C5000%2C1000%2C5000");
   const range = () => new URL(page.url()).hash.match(/range=([^&]*)/)?.[1];
   const before = range();
   const box = await page.locator("#chart figure").first().boundingBox();
@@ -179,7 +179,7 @@ test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
 });
 
 test("shift-hover on a pixel covering many x picks an x that decodes in every encoding", async ({ page }) => {
-  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&strict=0&enc=bijou64,leb128,varu64&range=14,16,0,16");
+  await page.goto("/#view=function&x=be&order=wire&scale=log&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64&range=14,16,0,16");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   // One pixel covers about 90 x here, most of them invalid in at least one encoding.
@@ -190,7 +190,7 @@ test("shift-hover on a pixel covering many x picks an x that decodes in every en
 });
 
 test("shift-hover anchors on the function closest to the cursor, so each of two disjoint ones can be reached", async ({ page }) => {
-  await page.goto("/#view=function&x=shortlex&order=native&scale=log&layout=overlay&strict=1&enc=vu64,git&range=8,24,0,24");
+  await page.goto("/#view=function&x=shortlex&order=native&scale=log&layout=overlay&decoder=strict&enc=vu64,git&range=8,24,0,24");
   await page.keyboard.down("Shift");
   const box = await page.locator("#chart figure").first().boundingBox();
   const px = box.x + 62 + ((box.width - 76) * (Math.log2(0xc3a1) - 8)) / 16;
@@ -204,7 +204,7 @@ test("shift-hover anchors on the function closest to the cursor, so each of two 
 });
 
 test("boundary buttons jump to the next and previous length boundary and highlight the rows that change", async ({ page }) => {
-  await page.goto("/#view=function&strict=0&enc=bijou64,leb128&value=0");
+  await page.goto("/#view=function&decoder=lenient&enc=bijou64,leb128&value=0");
   await page.click("#inspect-next-boundary");
   await expect(page.locator("#inspect")).toHaveValue("127");
   await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(1);
@@ -220,7 +220,7 @@ test("boundary buttons jump to the next and previous length boundary and highlig
 });
 
 test("clicking in the encoded length plot inspects the value, dragging does not", async ({ page }) => {
-  await page.goto("/#view=lengths&scale=linear&strict=0&enc=bijou64,leb128&range=0,1,0,1000");
+  await page.goto("/#view=lengths&scale=linear&decoder=lenient&enc=bijou64,leb128&range=0,1,0,1000");
   const box = await page.locator("#chart figure").first().boundingBox();
   const plotW = box.width - 132 - 12;
   await page.mouse.move(box.x + 132 + plotW / 2, box.y + 20);
@@ -235,4 +235,21 @@ test("clicking in the encoded length plot inspects the value, dragging does not"
   await page.mouse.move(box.x + 132 + plotW / 4 + 60, box.y + 20, { steps: 4 });
   await page.mouse.up();
   expect(await page.locator("#inspect").inputValue()).toBe(before);
+});
+
+test("the decoder mode defaults to canonical and decides whether UTF surrogates are encodable", async ({ page }) => {
+  await page.goto("/#view=lengths&enc=utf8,utf16&value=55296");
+  await expect(page.locator("input[name=decoder][value=canonical]")).toBeChecked();
+  const cell = (row) => page.locator("#inspect-v tbody tr").nth(row).locator("td").first();
+  await expect(cell(0)).toHaveText("ed a0 80");
+  await page.check("input[name=decoder][value=strict]");
+  await expect(cell(0)).toHaveText("not encodable");
+  await expect(cell(1)).toHaveText("not encodable");
+  expect(page.url()).toContain("decoder=strict");
+  await page.check("input[name=decoder][value=lenient]");
+  await expect(cell(1)).toHaveText("d8 00");
+  // Canonical and lenient both encode it, but only lenient accepts the over-long UTF-8 forms (3 to 6 bytes).
+  await expect(page.locator("#inspect-v tbody tr").first().locator("td").nth(2)).toHaveText("4");
+  await page.check("input[name=decoder][value=canonical]");
+  await expect(page.locator("#inspect-v tbody tr").first().locator("td").nth(2)).toHaveText("1");
 });

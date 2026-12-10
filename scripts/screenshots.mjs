@@ -5,20 +5,20 @@ import { mkdir } from "node:fs/promises";
 import { serve } from "./serve.mjs";
 
 const shots = {
-  "function-multiples": "view=function&x=be&order=wire&layout=multiples&strict=0",
-  "function-multiples-strict": "view=function&x=be&order=wire&layout=multiples&strict=1",
-  "function-shortlex": "view=function&x=shortlex&order=wire&layout=multiples&strict=0",
-  "function-native": "view=function&x=shortlex&order=native&layout=multiples&strict=0",
-  "function-native-dark": "view=function&x=shortlex&order=native&layout=multiples&strict=0&theme=dark",
-  "function-overlay": "view=function&x=be&order=wire&layout=overlay&strict=0&enc=bijou64,leb128,varu64,u64be&value=1738",
-  "function-linear-2byte": "view=function&x=be&order=wire&scale=linear&layout=multiples&strict=0&range=32768,65536,0,17000&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",
-  "function-linear-f8": "view=function&x=be&order=wire&scale=linear&layout=multiples&strict=0&range=63488,65536,0,1024&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",
-  "boundary": "view=function&layout=overlay&strict=0&enc=bijou64,leb128,varu64,u64be&value=247",
-  "boundary-dark": "view=function&layout=overlay&strict=0&enc=bijou64,leb128,varu64,u64be&value=247&theme=dark",
-  "lengths": "view=lengths&strict=0&value=1738",
-  "bytemap": "view=bytemap&strict=0&enc=bijou64,leb128,varu64,vu128",
-  "function-multiples-dark": "view=function&x=be&order=wire&layout=multiples&strict=0&theme=dark",
-  "lengths-dark": "view=lengths&strict=0&theme=dark",
+  "function-multiples": "view=function&x=be&order=wire&layout=multiples&decoder=lenient",
+  "function-multiples-strict": "view=function&x=be&order=wire&layout=multiples&decoder=strict",
+  "function-shortlex": "view=function&x=shortlex&order=wire&layout=multiples&decoder=lenient",
+  "function-native": "view=function&x=shortlex&order=native&layout=multiples&decoder=lenient",
+  "function-native-dark": "view=function&x=shortlex&order=native&layout=multiples&decoder=lenient&theme=dark",
+  "function-overlay": "view=function&x=be&order=wire&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64,u64be&value=1738",
+  "function-linear-2byte": "view=function&x=be&order=wire&scale=linear&layout=multiples&decoder=lenient&range=32768,65536,0,17000&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",
+  "function-linear-f8": "view=function&x=be&order=wire&scale=linear&layout=multiples&decoder=lenient&range=63488,65536,0,1024&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",
+  "boundary": "view=function&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64,u64be&value=247",
+  "boundary-dark": "view=function&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64,u64be&value=247&theme=dark",
+  "lengths": "view=lengths&decoder=lenient&value=1738",
+  "bytemap": "view=bytemap&decoder=lenient&enc=bijou64,leb128,varu64,vu128",
+  "function-multiples-dark": "view=function&x=be&order=wire&layout=multiples&decoder=lenient&theme=dark",
+  "lengths-dark": "view=lengths&decoder=lenient&theme=dark",
 };
 const args = process.argv.slice(2);
 const selected = args.length ? Object.fromEntries(args.map((a) => a.split(/=(.*)/s).slice(0, 2))) : shots;

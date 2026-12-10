@@ -20,7 +20,7 @@ function leadGrid(enc, state, app) {
   for (let b = 0; b < 256; b++) {
     const x = 22 + (b & 15) * CELL;
     const y = 22 + (b >> 4) * CELL;
-    const lens = enc.lead(b, state.strict);
+    const lens = enc.lead(b, state.decoder);
     if (lens.length === 0) {
       ctx.fillStyle = pattern;
       ctx.fillRect(x, y, CELL - 1, CELL - 1);
@@ -37,8 +37,8 @@ function leadGrid(enc, state, app) {
     const r = Math.floor((e.offsetY - 22) / CELL);
     if (c < 0 || c > 15 || r < 0 || r > 15) return app.tooltip(null);
     const b = r * 16 + c;
-    const lens = enc.lead(b, state.strict);
-    const what = lens.length === 0 ? "cannot start a sequence" : lens.length === 1 && lens[0] === 1 && enc.decode(Uint8Array.of(b), state.strict) !== null ? `single byte, value ${enc.decode(Uint8Array.of(b), state.strict)}` : `starts a sequence of ${lens.length > 1 ? `${lens[0]}–${lens.at(-1)}` : lens[0]} bytes`;
+    const lens = enc.lead(b, state.decoder);
+    const what = lens.length === 0 ? "cannot start a sequence" : lens.length === 1 && lens[0] === 1 && enc.decode(Uint8Array.of(b), state.decoder) !== null ? `single byte, value ${enc.decode(Uint8Array.of(b), state.decoder)}` : `starts a sequence of ${lens.length > 1 ? `${lens[0]}–${lens.at(-1)}` : lens[0]} bytes`;
     app.tooltip({ x: e.clientX, y: e.clientY, title: `${enc.name}: first byte ${b.toString(16).padStart(2, "0")}`, rows: [{ enc, items: [{ bytes: what, value: null, plain: true }] }] });
   });
   canvas.addEventListener("pointerleave", () => app.tooltip(null));
@@ -64,7 +64,7 @@ function pairMap(enc, state, app) {
     for (let b = 0; b < 256; b++) {
       buf[0] = a;
       buf[1] = b;
-      const v = enc.decode(buf, state.strict);
+      const v = enc.decode(buf, state.decoder);
       if (v !== null) rowValid[a] = 1;
       const rgb = v === null ? bgRgb : seqColor(tOf(v) / MAP_BITS);
       const o = (a * 256 + b) * 4;
@@ -89,7 +89,7 @@ function pairMap(enc, state, app) {
     const b = Math.floor(e.offsetX - 30);
     const a = Math.floor(e.offsetY - 22);
     if (a < 0 || a > 255 || b < 0 || b > 255) return app.tooltip(null);
-    const v = enc.decode(Uint8Array.of(a, b), state.strict);
+    const v = enc.decode(Uint8Array.of(a, b), state.decoder);
     const hex = `${a.toString(16).padStart(2, "0")} ${b.toString(16).padStart(2, "0")}`;
     app.tooltip({ x: e.clientX, y: e.clientY, title: `${enc.name}: two-byte sequence`, rows: [{ enc, items: [{ bytes: hex, value: v === null ? null : fmtValue(v) }] }] });
   });

@@ -24,7 +24,7 @@ All views share the encoding selection, the decoder mode and the value inspector
 - **Byte order**: *Native* (default) reads the bytes of the little-endian encodings (LEB128, vu64, vu128, u64 LE) last to first, so each encoding is ordered by its own most significant byte and its plot stays smooth; the other encodings are unchanged. The x axes then differ per encoding, but the length boundaries line up. *As written* reads every encoding's bytes in the order they are written, which scatters the little-endian encodings.
 - **Scale**: log₂(v + 1) on both axes shows the whole range up to 2¹²⁸; linear is for zoomed-in windows (use *Zoom from … to …*).
 - **Zoom from … to …**: two selects pick byte-length boundaries, from *0 bytes* to *10 bytes (2^80, max)*; the window covers the sequences of the lengths in between, so it is at least one byte long (in big-endian x, k bytes is 2^(8k); in the shortlex modes it is the first index past all k-byte sequences). The y axis is fitted to the values of the canonical sequences in the window, so over-long forms that decode to small values do not stretch it, and the log/linear scale is kept. The fit covers every selected encoding, so a reference like u64 LE, whose bytes scatter to huge values, can dominate it; untick it to tighten the view. Scrolling and dragging still work afterwards, and the selects always show the current x range (*custom* for an end that is not on a boundary), also after a reload.
-- **Decoders**: *Lenient* accepts over-long forms where real decoders do (see [Encodings](#encodings)); *Strict* accepts only the canonical form.
+- **Decoders**: *Lenient* accepts over-long forms where real decoders do (see [Encodings](#encodings)); *Canonical* (default) accepts only the shortest form, so every value has exactly one sequence, but still every value the format can carry; *Strict* also rejects the values a spec forbids. Canonical and strict differ only for UTF-8 and UTF-16.
 - **Small multiples / Overlay**: one panel per encoding, or all in one plot (best with three or fewer encodings).
 - The strip under each plot shows which share of the byte sequences at that x is valid.
 - **Cursor**: a horizontal line at the value under the pointer; the tooltip lists every byte sequence that decodes to it (per encoding, with the count) and marks them in the plot. Clicking puts the value into *Inspect a value*. Holding Shift switches to a vertical cursor at the byte sequence under the pointer, with what it decodes to.
@@ -33,7 +33,7 @@ Plots are sampled, not enumerated: per pixel column the view decodes up to 48 by
 
 ### Encoded length
 
-One row per encoding, colored and labeled by the shortest encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. *Strict* decoders leave gaps (hatched): UTF-8 and UTF-16 cannot encode the surrogates U+D800–U+DFFF, and both stop at U+10FFFF. *Lenient* decoders accept them, so the gaps close, and UTF-8 reaches 2³¹ − 1 with 5- and 6-byte forms. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
+One row per encoding, colored and labeled by the shortest encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. *Strict* decoders leave gaps (hatched): UTF-8 and UTF-16 cannot encode the surrogates U+D800–U+DFFF, and both stop at U+10FFFF. *Canonical* and *lenient* decoders accept them, so the gaps close, and UTF-8 reaches 2³¹ − 1 with 5- and 6-byte forms. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
 
 ### Byte maps
 
@@ -41,15 +41,15 @@ For each encoding: what each possible first byte announces (a 1-byte value, the 
 
 ## Encodings
 
-| Encoding | Structure | Lenient / strict |
+| Encoding | Structure | Decoder modes |
 |---|---|---|
 | [bijou64](https://www.inkandswitch.com/tangents/bijou64/) | 0–247 literal; 248–255 tag for 1–8 big-endian bytes, offset so each length starts where the previous ended | bijective, no difference |
 | [LEB128](https://en.wikipedia.org/wiki/LEB128) (u64) | 7-bit groups, least significant first, high bit = more bytes follow | lenient accepts trailing zero groups up to 10 bytes |
-| [VARU64](https://github.com/AljoschaMeyer/varu64) | like bijou64, without offsets | strict = the spec's canonical decoder (shortest form only) |
-| [vu64](https://docs.rs/vu64) | leading one bits of the first byte = extra byte count, payload little-endian | the crate's decoder is strict (`RedundantEncode`); lenient skips that check |
+| [VARU64](https://github.com/AljoschaMeyer/varu64) | like bijou64, without offsets | canonical and strict = the spec's canonical decoder (shortest form only) |
+| [vu64](https://docs.rs/vu64) | leading one bits of the first byte = extra byte count, payload little-endian | the crate's decoder is strict, i.e. canonical (`RedundantEncode`); lenient skips that check |
 | [vu128](https://docs.rs/vu128) (`decode_u64`) | unary prefix for 1–4 bytes, then `0xF0 \| (n−1)` + n little-endian bytes | the crate's decoder is lenient ("over-long encodings" are accepted); `0xF8`–`0xFF` are invalid for u64 |
-| [UTF-8](https://www.rfc-editor.org/rfc/rfc3629) | unary prefix, 6 bits per continuation byte | strict = RFC 3629; lenient = RFC 2279's 6-byte, 31-bit form with over-long forms and surrogates |
-| [UTF-16BE](https://www.rfc-editor.org/rfc/rfc2781) | 16-bit units, surrogate pairs above U+FFFF | lenient accepts lone surrogates (WTF-16) |
+| [UTF-8](https://www.rfc-editor.org/rfc/rfc3629) | unary prefix, 6 bits per continuation byte | strict = RFC 3629; canonical = RFC 2279's 6-byte, 31-bit form with surrogates, shortest forms only; lenient = also over-long forms |
+| [UTF-16BE](https://www.rfc-editor.org/rfc/rfc2781) | 16-bit units, surrogate pairs above U+FFFF | canonical and lenient accept lone surrogates (WTF-16) |
 | [Git offset varint](https://git-scm.com/docs/pack-format) | 7-bit groups, most significant first, +1 per continuation | bijective, no difference |
 | u32/u64 BE, u64 LE | fixed width | references |
 
@@ -58,7 +58,7 @@ The decoders and canonical encoders live in [src/encodings.js](src/encodings.js)
 ## What the plots show
 
 - On the full log₂ range every byte length becomes a narrow vertical stripe: a varint uses only a small, contiguous slice of the n-byte sequences (bijou64: those starting with one tag byte).
-- With lenient decoders the stripes of LEB128, VARU64, vu64, vu128 and UTF-8 reach down to y = 0: over-long forms map long sequences to small values. Switching to strict cuts them back to a staircase. bijou64 and the Git varint look the same in both modes because they have no over-long forms.
+- With lenient decoders the stripes of LEB128, VARU64, vu64, vu128 and UTF-8 reach down to y = 0: over-long forms map long sequences to small values. Switching to canonical or strict cuts them back to a staircase. bijou64 and the Git varint look the same in both modes because they have no over-long forms.
 - Zoomed in linearly (linear scale, *Zoom from 1 byte to 2 bytes*, then zoom further with the mouse), bijou64's `f8 xx` is a straight segment from 248 to 503, while lenient VARU64's `f8 xx` repeats 0–255. Formats with little-endian payloads (LEB128, vu64, vu128, u64 LE) scatter, because the low byte of x is the high part of y.
 
 ## Development
@@ -67,5 +67,5 @@ The decoders and canonical encoders live in [src/encodings.js](src/encodings.js)
 pnpm test          # decoder/encoder unit tests (node:test)
 pnpm test:e2e      # Playwright smoke tests in Chromium
 pnpm screenshots   # renders a fixed set of views to ./screenshots
-pnpm screenshots name='view=lengths&strict=1'   # or any URL hash
+pnpm screenshots name='view=lengths&decoder=strict'   # or any URL hash
 ```

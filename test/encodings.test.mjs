@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENCODINGS, byId, toHex, U64_MAX } from "../src/encodings.js";
+import { CANONICAL, LENIENT, STRICT, ENCODINGS, byId, toHex, U64_MAX } from "../src/encodings.js";
 
+const MODES = [LENIENT, CANONICAL, STRICT];
 const hex = (s) => Uint8Array.from(s.split(" ").map((h) => parseInt(h, 16)));
 
 test("known vectors", () => {
@@ -56,17 +57,21 @@ test("encode/decode round trip", () => {
   for (const enc of ENCODINGS) {
     for (const v of sampleValues()) {
       if (v < 0n) continue;
-      const b = enc.encode(v);
-      if (b === null) continue;
-      assert.ok(enc.lengths.includes(b.length), `${enc.id} length ${b.length}`);
-      assert.deepEqual(enc.lead(b[0], true).includes(b.length), true, `${enc.id} lead ${toHex(b)}`);
-      assert.equal(enc.decode(b, true), v, `${enc.id} strict ${v}`);
-      assert.equal(enc.decode(b, false), v, `${enc.id} lenient ${v}`);
+      for (const mode of MODES) {
+        const b = enc.encode(v, mode);
+        if (b === null) continue;
+        assert.ok(enc.lengths.includes(b.length), `${enc.id} length ${b.length}`);
+        // A sequence encoded for a decoder mode is accepted by it and by every more lenient one.
+        for (let m = LENIENT; m <= mode; m++) {
+          assert.deepEqual(enc.lead(b[0], m).includes(b.length), true, `${enc.id} lead ${toHex(b)}`);
+          assert.equal(enc.decode(b, m), v, `${enc.id} mode ${m} ${v}`);
+        }
+      }
     }
   }
 });
 
-test("strict decoding accepts exactly the canonical encodings (all 1- and 2-byte sequences, random longer ones)", () => {
+test("canonical and strict decoding accept exactly the shortest encodings (modes nest: strict ⊆ canonical ⊆ lenient; all 1- and 2-byte sequences, random longer ones)", () => {
   const seqs = [];
   for (let a = 0; a < 256; a++) {
     seqs.push(Uint8Array.of(a));
@@ -83,12 +88,15 @@ test("strict decoding accepts exactly the canonical encodings (all 1- and 2-byte
   }
   for (const enc of ENCODINGS) {
     for (const b of seqs) {
-      const v = enc.decode(b, true);
-      if (v !== null) assert.equal(toHex(enc.encode(v)), toHex(b), `${enc.id} non-canonical ${toHex(b)} accepted`);
-      const lenient = enc.decode(b, false);
-      if (v !== null) assert.equal(lenient, v);
-      if (lenient !== null) assert.ok(enc.lead(b[0], false).includes(b.length), `${enc.id} lead ${toHex(b)}`);
-      if (!enc.hasStrictMode) assert.equal(lenient, v, `${enc.id} has no strict mode`);
+      const [lenient, canonical, strict] = MODES.map((m) => enc.decode(b, m));
+      for (const m of [CANONICAL, STRICT]) {
+        const v = enc.decode(b, m);
+        if (v !== null) assert.equal(toHex(enc.encode(v, m)), toHex(b), `${enc.id} mode ${m}: non-canonical ${toHex(b)} accepted`);
+      }
+      if (strict !== null) assert.equal(canonical, strict);
+      if (canonical !== null) assert.equal(lenient, canonical);
+      for (const m of MODES) if (enc.decode(b, m) !== null) assert.ok(enc.lead(b[0], m).includes(b.length), `${enc.id} lead ${toHex(b)}`);
+      if (!enc.hasStrictMode) assert.deepEqual([lenient, canonical], [strict, strict], `${enc.id} has no decoder modes`);
     }
   }
 });
@@ -99,17 +107,17 @@ test("lenient decoders accept overlong forms", () => {
   assert.equal(byId.vu128.decode(hex("f0 05"), false), 5n);
   assert.equal(byId.vu64.decode(hex("80 00"), false), 0n);
   assert.equal(byId.utf8.decode(hex("c0 80"), false), 0n);
-  assert.equal(byId.utf16.decode(hex("d8 00"), false), 0xd800n);
+  assert.equal(byId.utf16.decode(hex("d8 00"), LENIENT), 0xd800n);
   assert.equal(byId.bijou64.decode(hex("f8 00"), false), 248n);
 });
 
 test("variants() lists exactly the sequences that decode to a value", () => {
-  for (const strict of [true, false]) {
+  for (const mode of MODES) {
     const seen = new Map(ENCODINGS.map((e) => [e.id, new Set()]));
     for (const enc of ENCODINGS) {
       for (const v of [0n, 1n, 127n, 128n, 247n, 248n, 255n, 256n, 0xd800n, 0xffffn, 1n << 28n, 1n << 31n, U64_MAX]) {
-        for (const b of enc.variants(v, strict)) {
-          assert.equal(enc.decode(b, strict), v, `${enc.id} variant ${toHex(b)} of ${v}`);
+        for (const b of enc.variants(v, mode)) {
+          assert.equal(enc.decode(b, mode), v, `${enc.id} variant ${toHex(b)} of ${v}`);
           seen.get(enc.id).add(toHex(b));
         }
       }
@@ -118,31 +126,36 @@ test("variants() lists exactly the sequences that decode to a value", () => {
     for (const enc of ENCODINGS) {
       for (let a = 0; a < 256; a++) {
         for (const b of [Uint8Array.of(a), ...Array.from({ length: 256 }, (_, c) => Uint8Array.of(a, c))]) {
-          const v = enc.decode(b, strict);
+          const v = enc.decode(b, mode);
           if (v === null) continue;
-          assert.ok(enc.variants(v, strict).some((x) => toHex(x) === toHex(b)), `${enc.id} ${strict} missing ${toHex(b)} for ${v}`);
+          assert.ok(enc.variants(v, mode).some((x) => toHex(x) === toHex(b)), `${enc.id} ${mode} missing ${toHex(b)} for ${v}`);
         }
       }
     }
     // And a few long ones.
     const longs = [["leb128", "80 80 80 80 80 80 80 80 80 00"], ["vu128", "f7 05 00 00 00 00 00 00 00"], ["varu64", "ff 00 00 00 00 00 00 00 05"], ["utf8", "fc 80 80 80 80 80"], ["vu64", "ff 00 00 00 00 00 00 00 00"]];
     for (const [id, h] of longs) {
-      const v = byId[id].decode(hex(h), strict);
-      if (strict) assert.equal(v, null, `${id} ${h} strict`);
-      else assert.ok(byId[id].variants(v, false).some((x) => toHex(x) === h), `${id} ${h}`);
+      const v = byId[id].decode(hex(h), mode);
+      if (mode >= CANONICAL) assert.equal(v, null, `${id} ${h} mode ${mode}`);
+      else assert.ok(byId[id].variants(v, LENIENT).some((x) => toHex(x) === h), `${id} ${h}`);
     }
   }
 });
 
-test("lenient canonical encoding covers the strict gaps", () => {
+test("the canonical decoder mode accepts the values strict forbids, once", () => {
   assert.equal(byId.utf8.encode(0xd800n), null);
-  assert.equal(toHex(byId.utf8.encode(0xd800n, false)), "ed a0 80");
-  assert.equal(byId.utf8.decode(byId.utf8.encode(0xd800n, false), false), 0xd800n);
-  assert.equal(toHex(byId.utf8.encode(0x7fffffffn, false)), "fd bf bf bf bf bf");
-  assert.equal(byId.utf8.encode(0x80000000n, false), null);
-  assert.equal(byId.utf8.encode(0x110000n, true), null);
-  assert.equal(byId.utf8.encode(0x110000n, false).length, 4);
-  assert.equal(toHex(byId.utf16.encode(0xdc00n, false)), "dc 00");
-  assert.equal(byId.utf16.decode(byId.utf16.encode(0xdc00n, false), false), 0xdc00n);
-  assert.equal(byId.utf16.encode(0x110000n, false), null);
+  for (const mode of [LENIENT, CANONICAL]) assert.equal(toHex(byId.utf8.encode(0xd800n, mode)), "ed a0 80");
+  assert.equal(byId.utf8.decode(hex("ed a0 80"), CANONICAL), 0xd800n);
+  assert.equal(byId.utf8.decode(hex("ed a0 80"), STRICT), null);
+  assert.equal(byId.utf8.decode(hex("c0 80"), CANONICAL), null);
+  assert.equal(toHex(byId.utf8.encode(0x7fffffffn, CANONICAL)), "fd bf bf bf bf bf");
+  assert.equal(byId.utf8.decode(hex("fd bf bf bf bf bf"), CANONICAL), 0x7fffffffn);
+  assert.equal(byId.utf8.encode(0x80000000n, CANONICAL), null);
+  assert.equal(byId.utf8.encode(0x110000n, STRICT), null);
+  assert.equal(byId.utf8.encode(0x110000n, CANONICAL).length, 4);
+  assert.deepEqual(byId.utf8.variants(0xd800n, CANONICAL).map(toHex), ["ed a0 80"]);
+  assert.equal(toHex(byId.utf16.encode(0xdc00n, CANONICAL)), "dc 00");
+  assert.equal(byId.utf16.decode(hex("dc 00"), CANONICAL), 0xdc00n);
+  assert.equal(byId.utf16.decode(hex("dc 00"), STRICT), null);
+  assert.equal(byId.utf16.encode(0x110000n, CANONICAL), null);
 });

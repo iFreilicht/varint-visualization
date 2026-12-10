@@ -1,4 +1,4 @@
-import { ENCODINGS, byId, maxValueOf, toHex } from "./encodings.js";
+import { DECODER_NAMES, ENCODINGS, CANONICAL, byId, maxValueOf, toHex } from "./encodings.js";
 import { canonicalValueRange, lengthChanges, maxX, nextBoundary, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
 import * as functionView from "./views/function.js";
@@ -13,7 +13,7 @@ const state = {
   xOrder: "native",
   scale: "log",
   layout: "overlay",
-  strict: false,
+  decoder: CANONICAL,
   theme: "system",
   enabled: new Set(ENCODINGS.map((e) => e.id)),
   range: null,
@@ -37,7 +37,7 @@ function readHash() {
   if (["native", "wire"].includes(p.get("order"))) state.xOrder = p.get("order");
   if (SCALES[p.get("scale")]) state.scale = p.get("scale");
   if (["multiples", "overlay"].includes(p.get("layout"))) state.layout = p.get("layout");
-  if (p.has("strict")) state.strict = p.get("strict") === "1";
+  if (DECODER_NAMES.includes(p.get("decoder"))) state.decoder = DECODER_NAMES.indexOf(p.get("decoder"));
   if (["system", "light", "dark"].includes(p.get("theme"))) state.theme = p.get("theme");
   if (p.has("enc")) state.enabled = new Set(p.get("enc").split(",").filter((id) => byId[id]));
   if (p.has("range")) {
@@ -54,7 +54,7 @@ function writeHash() {
   p.set("order", state.xOrder);
   p.set("scale", state.scale);
   p.set("layout", state.layout);
-  p.set("strict", state.strict ? "1" : "0");
+  p.set("decoder", DECODER_NAMES[state.decoder]);
   if (state.theme !== "system") p.set("theme", state.theme);
   if (state.enabled.size !== ENCODINGS.length) p.set("enc", [...state.enabled].join(","));
   if (state.range) p.set("range", [state.range.x0, state.range.x1, state.range.y0, state.range.y1].map((v) => +v.toPrecision(12)).join(","));
@@ -125,7 +125,7 @@ function defaultRange() {
     x0: 0,
     x1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxX(e, state.x)))), 0.01) - 1),
     y0: 0,
-    y1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(e.maxValue)))) - 1),
+    y1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxValueOf(e, state.decoder))))) - 1),
   };
 }
 
@@ -251,7 +251,7 @@ function stepInspect(delta) {
 
 /** Jumps to the next (dir 1) or previous (dir -1) value whose length differs from value + 1 in a selected encoding. */
 function jumpBoundary(dir) {
-  const b = nextBoundary(state.encodings, state.inspect ?? 0n, dir, state.strict);
+  const b = nextBoundary(state.encodings, state.inspect ?? 0n, dir, state.decoder);
   if (b !== null) setInspect(b);
 }
 
@@ -273,11 +273,11 @@ function inspectTable(id, title, v) {
   const body = table.createTBody();
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
-    if (lengthChanges(enc, base, state.strict)) tr.className = "boundary";
-    const max = maxValueOf(enc, state.strict);
-    const b = v > max ? null : enc.encode(v, state.strict);
+    if (lengthChanges(enc, base, state.decoder)) tr.className = "boundary";
+    const max = maxValueOf(enc, state.decoder);
+    const b = v > max ? null : enc.encode(v, state.decoder);
     const shown = b && reversed(enc, state.x) ? Array.from(b).reverse() : b;
-    const cells = [enc.name, b ? toHex(shown) : v > max ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > max ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, state.x, enc)) : ""];
+    const cells = [enc.name, b ? toHex(shown) : v > max ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > max ? 0 : enc.variants(v, state.decoder).length), b ? fmtX(xOfBytes(b, state.x, enc)) : ""];
     cells.forEach((c, i) => {
       const td = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) {
@@ -303,7 +303,7 @@ function inspectTable(id, title, v) {
 function renderInspector() {
   const v = state.inspect;
   document.getElementById("inspect-status").textContent = v === null ? "" : `= ${fmtValue(v)}`;
-  const none = (dir) => nextBoundary(state.encodings, v ?? 0n, dir, state.strict) === null;
+  const none = (dir) => nextBoundary(state.encodings, v ?? 0n, dir, state.decoder) === null;
   document.getElementById("inspect-prev-boundary").disabled = none(-1);
   document.getElementById("inspect-next-boundary").disabled = none(1);
   document.getElementById("inspect-tables").replaceChildren(...(v === null ? [] : [inspectTable("inspect-v", "Value", v), inspectTable("inspect-next", "Value + 1", v + 1n)]));
@@ -315,13 +315,12 @@ function renderInspector() {
 function syncRadios() {
   for (const [name, key] of Object.entries(RADIOS)) {
     for (const input of document.querySelectorAll(`input[name="${name}"]`)) {
-      const v = state[key];
-      input.checked = typeof v === "boolean" ? (v ? "1" : "0") === input.value : v === input.value;
+      input.checked = (key === "decoder" ? DECODER_NAMES[state.decoder] : state[key]) === input.value;
     }
   }
 }
 
-const RADIOS = { view: "view", xmode: "xMode", xorder: "xOrder", scale: "scale", layout: "layout", strict: "strict" };
+const RADIOS = { view: "view", xmode: "xMode", xorder: "xOrder", scale: "scale", layout: "layout", decoder: "decoder" };
 
 function bindRadio(name, key, map = (v) => v) {
   for (const input of document.querySelectorAll(`input[name="${name}"]`)) {
@@ -389,7 +388,7 @@ function applyZoom() {
   let vmin = null;
   let vmax = null;
   for (const enc of encs) {
-    const r = canonicalValueRange(enc, state.x, lo, hi);
+    const r = canonicalValueRange(enc, state.x, lo, hi, state.decoder);
     if (!r) continue;
     if (vmin === null || r[0] < vmin) vmin = r[0];
     if (vmax === null || r[1] > vmax) vmax = r[1];
@@ -415,7 +414,7 @@ function initControls() {
   bindRadio("xorder", "xOrder");
   bindRadio("scale", "scale");
   bindRadio("layout", "layout");
-  bindRadio("strict", "strict", (v) => v === "1");
+  bindRadio("decoder", "decoder", (v) => DECODER_NAMES.indexOf(v));
   syncRadios();
   for (const id of ["zoom-from", "zoom-to"]) {
     zoomEl(id).append(new Option("custom", ""));

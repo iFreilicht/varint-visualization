@@ -11,7 +11,7 @@
 //               significant byte is the primary key like in the big-endian ones; false reads
 //               every encoding's bytes in the order they are written.
 
-import { maxValueOf } from "./encodings.js";
+import { LENIENT, maxValueOf, STRICT } from "./encodings.js";
 
 export const tOf = (v) => Math.log2(Number(v) + 1);
 
@@ -129,13 +129,13 @@ export function sampleRange(lo, hi, k, seed, visit) {
 // ---------------------------------------------------------------------------
 // Value range of the canonical sequences in an x window
 
-const lengthStarts = { true: new WeakMap(), false: new WeakMap() };
+const lengthStarts = [new WeakMap(), new WeakMap(), new WeakMap()];
 
 /** The encodable value at or after v, or null past the encoding's maximum. */
-function snapUp(enc, v, strict = true) {
-  const max = maxValueOf(enc, strict);
+function snapUp(enc, v, decoder = STRICT) {
+  const max = maxValueOf(enc, decoder);
   while (v <= max) {
-    const b = enc.encode(v, strict);
+    const b = enc.encode(v, decoder);
     if (b) return { v, b };
     v++;
   }
@@ -143,17 +143,17 @@ function snapUp(enc, v, strict = true) {
 }
 
 /** Per canonical encoded length of enc: the (contiguous) value interval [lo, hi] using it. */
-function lengthIntervals(enc, strict = true) {
-  const cache = lengthStarts[strict];
+function lengthIntervals(enc, decoder = STRICT) {
+  const cache = lengthStarts[decoder];
   if (!cache.has(enc)) {
     const ls = enc.lengths;
-    const max = maxValueOf(enc, strict);
+    const max = maxValueOf(enc, decoder);
     const starts = ls.map((L) => {
       let lo = 0n;
       let hi = max + 1n;
       while (lo < hi) {
         const mid = (lo + hi) >> 1n;
-        const s = snapUp(enc, mid, strict);
+        const s = snapUp(enc, mid, decoder);
         if (s && s.b.length >= L) hi = mid;
         else lo = mid + 1n;
       }
@@ -168,27 +168,27 @@ function lengthIntervals(enc, strict = true) {
 }
 
 /** Length of the canonical encoding of v, or null if v is not encodable. */
-const canonicalLength = (enc, v, strict = true) => (v > maxValueOf(enc, strict) ? null : (enc.encode(v, strict)?.length ?? null));
+const canonicalLength = (enc, v, decoder = STRICT) => (v > maxValueOf(enc, decoder) ? null : (enc.encode(v, decoder)?.length ?? null));
 
 /** Whether the canonical encodings of v and v + 1 differ in length. */
-export function lengthChanges(enc, v, strict = true) {
-  const a = canonicalLength(enc, v, strict);
-  const b = canonicalLength(enc, v + 1n, strict);
+export function lengthChanges(enc, v, decoder = STRICT) {
+  const a = canonicalLength(enc, v, decoder);
+  const b = canonicalLength(enc, v + 1n, decoder);
   return a !== null && b !== null && a !== b;
 }
 
 /** The values v (ascending) where the canonical length of enc changes from v to v + 1. */
-export function lengthBoundaries(enc, strict = true) {
-  return lengthIntervals(enc, strict)
+export function lengthBoundaries(enc, decoder = STRICT) {
+  return lengthIntervals(enc, decoder)
     .map(({ lo }) => lo - 1n)
-    .filter((v) => v >= 0n && lengthChanges(enc, v, strict));
+    .filter((v) => v >= 0n && lengthChanges(enc, v, decoder));
 }
 
 /** The nearest length boundary of any of encs after (dir 1) or before (dir -1) v, or null. */
-export function nextBoundary(encs, v, dir, strict = true) {
+export function nextBoundary(encs, v, dir, decoder = STRICT) {
   let best = null;
   for (const enc of encs) {
-    for (const b of lengthBoundaries(enc, strict)) {
+    for (const b of lengthBoundaries(enc, decoder)) {
       if (dir > 0 ? b > v && (best === null || b < best) : b < v && (best === null || b > best)) best = b;
     }
   }
@@ -196,12 +196,12 @@ export function nextBoundary(encs, v, dir, strict = true) {
 }
 
 /**
- * Smallest and largest value of the canonical sequences (those encode() would produce, so no
+ * Smallest and largest value of the canonical sequences (those encode() would produce in the decoder mode, so no
  * over-long forms) whose x lies in [xlo, xhi], or null if there are none.
  */
-export function canonicalValueRange(enc, mode, xlo, xhi) {
+export function canonicalValueRange(enc, mode, xlo, xhi, decoder = STRICT) {
   const xAt = (v) => {
-    const s = snapUp(enc, v);
+    const s = snapUp(enc, v, decoder);
     return s ? xOfBytes(s.b, mode, enc) : null;
   };
   let min = null;
@@ -221,7 +221,7 @@ export function canonicalValueRange(enc, mode, xlo, xhi) {
     }
     return a - 1n;
   };
-  for (const { lo, hi } of lengthIntervals(enc)) {
+  for (const { lo, hi } of lengthIntervals(enc, decoder)) {
     if (!enc.littleEndian || reversed(enc, mode)) {
       // x grows with the value within one length.
       const first = snapUp(enc, lastTrue(lo, hi, (v) => (xAt(v) ?? 1n << 200n) < xlo) + 1n);
@@ -237,8 +237,8 @@ export function canonicalValueRange(enc, mode, xlo, xhi) {
       };
       const visitX = (x) => {
         for (const bytes of candidates(enc, x, mode)) {
-          const y = enc.decode(bytes, false);
-          const canon = y === null ? null : enc.encode(y);
+          const y = enc.decode(bytes, LENIENT);
+          const canon = y === null ? null : enc.encode(y, decoder);
           if (canon && canon.length === bytes.length && canon.every((c, i) => c === bytes[i]) && y >= lo && y <= hi) add(y, y);
         }
       };

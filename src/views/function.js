@@ -1,7 +1,7 @@
 // Function plot: x = byte sequence, y = decoded value.
 import { candidates, maxX, sampleRange, SCALES, xOfBytes } from "../sampling.js";
 import { cssVar, encColor, fmtValue, fmtX, makeCanvas, onDrag, ticks } from "../chart.js";
-import { toHex } from "../encodings.js";
+import { maxValueOf, toHex } from "../encodings.js";
 
 const SAMPLES_PER_COLUMN = 48;
 const SAMPLES_PER_ROW = 32;
@@ -32,7 +32,7 @@ function compute(encs, state, w, h) {
       const n = sampleRange(lo, end, SAMPLES_PER_COLUMN, c * 7919 + i * 104729, (x) => {
         let any = false;
         for (const b of candidates(r.enc, x, state.x)) {
-          const y = r.enc.decode(b, state.strict);
+          const y = r.enc.decode(b, state.decoder);
           if (y === null) continue;
           any = true;
           const py = rowOf(y);
@@ -52,12 +52,12 @@ function compute(encs, state, w, h) {
     hi = S.ceil(y0 + ((row + 1) / h) * (y1 - y0));
     if (hi <= lo) continue;
     results.forEach((r, i) => {
-      if (lo > r.enc.maxValue) return;
-      const end = hi > r.enc.maxValue ? r.enc.maxValue + 1n : hi;
+      if (lo > maxValueOf(r.enc, state.decoder)) return;
+      const end = hi > maxValueOf(r.enc, state.decoder) ? maxValueOf(r.enc, state.decoder) + 1n : hi;
       sampleRange(lo, end, SAMPLES_PER_ROW, row * 15485863 + i * 32452843, (v) => {
         const py = rowOf(v);
         if (py < 0 || py >= h) return;
-        for (const b of r.enc.variants(v, state.strict)) {
+        for (const b of r.enc.variants(v, state.decoder)) {
           const c = colOf(xOfBytes(b, state.x, r.enc));
           if (c >= 0 && c < w) r.points[py * w + c] = 1;
         }
@@ -219,9 +219,9 @@ function findX(encs, state, S, plot, c, x, uy) {
   const vLo = S.ceil(uy - dy);
   const vHi = S.ceil(uy + dy);
   for (const enc of encs) {
-    if (vLo > enc.maxValue) continue;
-    sampleRange(vLo, vHi > enc.maxValue ? enc.maxValue + 1n : vHi, HOVER_Y_SAMPLES, c, (v) => {
-      for (const b of enc.variants(v, state.strict)) add(xOfBytes(b, state.x, enc));
+    if (vLo > maxValueOf(enc, state.decoder)) continue;
+    sampleRange(vLo, vHi > maxValueOf(enc, state.decoder) ? maxValueOf(enc, state.decoder) + 1n : vHi, HOVER_Y_SAMPLES, c, (v) => {
+      for (const b of enc.variants(v, state.decoder)) add(xOfBytes(b, state.x, enc));
     });
   }
   // dist[i][j]: distance in axis units from the cursor to the nearest value encs[j] decodes to at xs[i].
@@ -229,7 +229,7 @@ function findX(encs, state, S, plot, c, x, uy) {
     encs.map((enc) => {
       let d = Infinity;
       for (const b of candidates(enc, xx, state.x)) {
-        const y = enc.decode(b, state.strict);
+        const y = enc.decode(b, state.decoder);
         if (y !== null) d = Math.min(d, Math.abs(S.fwd(y) - uy));
       }
       return d;
@@ -292,7 +292,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.stroke();
     ctx.setLineDash([]);
     for (const enc of encs) {
-      for (const b of enc.variants(state.inspect, state.strict)) {
+      for (const b of enc.variants(state.inspect, state.decoder)) {
         const [px] = fromU(S.fwd(xOfBytes(b, state.x, enc)), 0);
         ring(px, py, encColor(enc), false);
       }
@@ -315,7 +315,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     const dy = (py / plot.h) * (r0.y1 - r0.y0);
     app.setRange({ x0: r0.x0 - dx, x1: r0.x1 - dx, y0: r0.y0 + dy, y1: r0.y1 + dy });
   });
-  const maxValue = encs.reduce((m, e) => (e.maxValue > m ? e.maxValue : m), 0n);
+  const maxValue = encs.reduce((m, e) => (maxValueOf(e, state.decoder) > m ? maxValueOf(e, state.decoder) : m), 0n);
   const inPlot = (e) => e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY >= plot.y && e.offsetY <= plot.y + plot.h;
   const valueAt = (e) => {
     const v = S.floor(toU(0, e.offsetY)[1]);
@@ -337,7 +337,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.rect(plot.x, plot.y, plot.w, plot.h);
     ctx.clip();
     const rows = encs.map((enc) => {
-      const all = value > enc.maxValue ? [] : enc.variants(value, state.strict);
+      const all = value > maxValueOf(enc, state.decoder) ? [] : enc.variants(value, state.decoder);
       for (const b of all) ring(fromU(S.fwd(xOfBytes(b, state.x, enc)), 0)[0], py, encColor(enc), true);
       const items = all.slice(0, MAX_LISTED).map((b) => ({ bytes: toHex(b), plain: true }));
       if (all.length > MAX_LISTED) items.push({ bytes: `… ${all.length - MAX_LISTED} more`, plain: true });
@@ -361,7 +361,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     const rows = [];
     for (const enc of encs) {
       const all = candidates(enc, x, state.x).map((b) => {
-        const y = enc.decode(b, state.strict);
+        const y = enc.decode(b, state.decoder);
         if (y !== null) ring(px, fromU(0, S.fwd(y))[1], encColor(enc), true);
         return { bytes: toHex(b), value: y === null ? null : fmtValue(y) };
       });

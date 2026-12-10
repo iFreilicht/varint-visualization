@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENCODINGS, byId, toHex } from "../src/encodings.js";
+import { CANONICAL, ENCODINGS, LENIENT, STRICT, byId, toHex } from "../src/encodings.js";
 import { candidates, canonicalValueRange, lengthBoundaries, lengthChanges, nextBoundary, rng, xOfBytes } from "../src/sampling.js";
 
 const MODES = [];
@@ -93,11 +93,12 @@ test("nextBoundary() finds the nearest boundary of the given encodings in both d
 });
 
 test("length boundaries follow the decoder mode", () => {
-  // Strict UTF-16 skips the surrogates, lenient encodes them as lone units.
-  assert.equal(lengthChanges(byId.utf16, 0xd7ffn, true), false);
-  assert.equal(lengthChanges(byId.utf16, 0xffffn, true), true);
-  assert.deepEqual(lengthBoundaries(byId.utf16, false), [0xffffn]);
-  // Lenient UTF-8 has 5- and 6-byte forms.
-  assert.deepEqual(lengthBoundaries(byId.utf8, true), [0x7fn, 0x7ffn, 0xffffn]);
-  assert.deepEqual(lengthBoundaries(byId.utf8, false), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
+  // Strict UTF-16 skips the surrogates, the other modes encode them as lone units.
+  assert.equal(lengthChanges(byId.utf16, 0xd7ffn, STRICT), false);
+  assert.equal(lengthChanges(byId.utf16, 0xffffn, STRICT), true);
+  assert.deepEqual(lengthBoundaries(byId.utf16, CANONICAL), [0xffffn]);
+  // Without the strict limit UTF-8 has 5- and 6-byte forms.
+  assert.deepEqual(lengthBoundaries(byId.utf8, STRICT), [0x7fn, 0x7ffn, 0xffffn]);
+  assert.deepEqual(lengthBoundaries(byId.utf8, CANONICAL), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
+  assert.deepEqual(lengthBoundaries(byId.utf8, LENIENT), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
 });
