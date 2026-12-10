@@ -140,11 +140,18 @@ export function render(root, state, app) {
       const b = v > enc.maxValue ? null : enc.encode(v);
       return { enc, items: [{ bytes: b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", value: b ? `${b.length} B` : null, plain: true }] };
     });
-    app.tooltip({ x: e.clientX, y: e.clientY, title: `value = ${fmtValue(v)}`, rows });
+    app.tooltip({ x: e.clientX, y: e.clientY, title: `value = ${fmtValue(v)} (click to inspect)`, rows });
   });
   fig.addEventListener("pointerleave", () => {
     clear();
     app.tooltip(null);
+  });
+  // A click (press and release without dragging) puts the value at the pointer into the inspector.
+  let down = null;
+  fig.addEventListener("pointerdown", (e) => (down = { x: e.clientX, y: e.clientY }));
+  fig.addEventListener("click", (e) => {
+    const inPlot = e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY <= plot.y + plot.h;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 3 && inPlot) app.inspect(S.floor(toT(e.offsetX)));
   });
   fig.addEventListener(
     "wheel",

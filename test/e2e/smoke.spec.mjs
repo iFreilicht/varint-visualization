@@ -7,7 +7,7 @@ function collectErrors(page) {
   return errors;
 }
 
-for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&order=wire&strict=1", "view=function&layout=multiples&x=be&order=wire&order=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
+for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&order=wire&strict=1", "view=function&layout=multiples&x=be&order=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
   test(`renders ${hash} without errors`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(`/#${hash}`);
@@ -217,4 +217,22 @@ test("boundary buttons jump to the next and previous length boundary and highlig
   await expect(page.locator("#inspect-prev-boundary")).toBeDisabled();
   await page.fill("#inspect", "128");
   await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(0);
+});
+
+test("clicking in the encoded length plot inspects the value, dragging does not", async ({ page }) => {
+  await page.goto("/#view=lengths&scale=linear&strict=0&enc=bijou64,leb128&range=0,1,0,1000");
+  const box = await page.locator("#chart figure").first().boundingBox();
+  const plotW = box.width - 132 - 12;
+  await page.mouse.move(box.x + 132 + plotW / 2, box.y + 20);
+  await expect(page.locator("#tooltip")).toContainText("click to inspect");
+  await page.mouse.click(box.x + 132 + plotW / 2, box.y + 20);
+  await expect.poll(async () => Number(await page.locator("#inspect").inputValue())).toBeGreaterThan(495);
+  expect(Number(await page.locator("#inspect").inputValue())).toBeLessThan(505);
+  await expect(page.locator("#inspect-v tbody tr")).toHaveCount(2);
+  const before = await page.locator("#inspect").inputValue();
+  await page.mouse.move(box.x + 132 + plotW / 4, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 132 + plotW / 4 + 60, box.y + 20, { steps: 4 });
+  await page.mouse.up();
+  expect(await page.locator("#inspect").inputValue()).toBe(before);
 });

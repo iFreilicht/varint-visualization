@@ -33,7 +33,7 @@ Plots are sampled, not enumerated: per pixel column the view decodes up to 48 by
 
 ### Encoded length
 
-One row per encoding, colored and labeled by the canonical encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table.
+One row per encoding, colored and labeled by the canonical encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
 
 ### Byte maps
 
