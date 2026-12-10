@@ -326,7 +326,7 @@ tbody th {
   font-weight: normal;
 }
 
-/* A length boundary: text stays --text-primary (15:1 on light, 9:1 on dark); the edge is a second cue besides the color. */
+/* A boundary (length, out of range or not encodable changes): text stays --text-primary (15:1 on light, 9:1 on dark); the edge is a second cue besides the color. */
 tr.boundary > * {
   background: var(--boundary-bg);
 }

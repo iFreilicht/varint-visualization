@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CANONICAL, ENCODINGS, LENIENT, STRICT, byId, toHex } from "../src/encodings.js";
-import { candidates, canonicalValueRange, lengthBoundaries, lengthChanges, nextBoundary, rng, xOfBytes } from "../src/sampling.js";
+import { candidates, canonicalValueRange, boundaries, isBoundary, nextBoundary, rng, xOfBytes } from "../src/sampling.js";
 
 const MODES = [];
 for (const index of ["be", "shortlex"]) for (const native of [false, true]) MODES.push({ index, native });
@@ -69,17 +69,17 @@ test("canonicalValueRange() matches brute force over small x windows", () => {
   }
 });
 
-test("lengthBoundaries() lists exactly the values whose canonical length differs from value + 1", () => {
+test("boundaries() lists exactly the values whose canonical encoding state differs from value + 1", () => {
   for (const enc of ENCODINGS) {
-    const found = new Set(lengthBoundaries(enc).map(String));
+    const found = new Set(boundaries(enc).map(String));
     const expected = new Set();
     const probe = (v) => {
-      if (v >= 0n && lengthChanges(enc, v)) expected.add(String(v));
+      if (v >= 0n && isBoundary(enc, v)) expected.add(String(v));
     };
     for (let v = 0n; v < 70000n; v++) probe(v);
     for (let k = 1n; k <= 130n; k++) for (const d of [-2n, -1n, 0n, 1n]) probe((1n << k) + d);
     for (const v of expected) assert.ok(found.has(v), `${enc.id} misses ${v}`);
-    for (const v of found) assert.ok(lengthChanges(enc, BigInt(v)), `${enc.id} lists ${v}`);
+    for (const v of found) assert.ok(isBoundary(enc, BigInt(v)), `${enc.id} lists ${v}`);
   }
 });
 
@@ -89,16 +89,18 @@ test("nextBoundary() finds the nearest boundary of the given encodings in both d
   assert.equal(nextBoundary(encs, 127n, 1), 247n);
   assert.equal(nextBoundary(encs, 247n, -1), 127n);
   assert.equal(nextBoundary(encs, 127n, -1), null);
-  assert.equal(nextBoundary([byId.u64be], 0n, 1), null);
+  assert.equal(nextBoundary([byId.u64be], 0n, 1), (1n << 64n) - 1n);
+  assert.equal(nextBoundary([byId.u64be], (1n << 64n) - 1n, 1), null);
 });
 
 test("length boundaries follow the decoder mode", () => {
   // Strict UTF-16 skips the surrogates, the other modes encode them as lone units.
-  assert.equal(lengthChanges(byId.utf16, 0xd7ffn, STRICT), false);
-  assert.equal(lengthChanges(byId.utf16, 0xffffn, STRICT), true);
-  assert.deepEqual(lengthBoundaries(byId.utf16, CANONICAL), [0xffffn]);
+  assert.equal(isBoundary(byId.utf16, 0xd7ffn, STRICT), true);
+  assert.equal(isBoundary(byId.utf16, 0xd7ffn, CANONICAL), false);
+  assert.deepEqual(boundaries(byId.utf16, STRICT), [0xd7ffn, 0xdfffn, 0xffffn, 0x10ffffn]);
+  assert.deepEqual(boundaries(byId.utf16, CANONICAL), [0xffffn, 0x10ffffn]);
   // Without the strict limit UTF-8 has 5- and 6-byte forms.
-  assert.deepEqual(lengthBoundaries(byId.utf8, STRICT), [0x7fn, 0x7ffn, 0xffffn]);
-  assert.deepEqual(lengthBoundaries(byId.utf8, CANONICAL), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
-  assert.deepEqual(lengthBoundaries(byId.utf8, LENIENT), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
+  assert.deepEqual(boundaries(byId.utf8, STRICT), [0x7fn, 0x7ffn, 0xd7ffn, 0xdfffn, 0xffffn, 0x10ffffn]);
+  assert.deepEqual(boundaries(byId.utf8, CANONICAL), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn, 0x7fffffffn]);
+  assert.deepEqual(boundaries(byId.utf8, LENIENT), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn, 0x7fffffffn]);
 });

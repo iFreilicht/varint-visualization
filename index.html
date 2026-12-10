@@ -78,14 +78,14 @@
     <section id="inspector">
       <h2><label for="inspect">Inspect a value</label></h2>
       <p>
-        <button type="button" id="inspect-prev-boundary" aria-label="Previous length boundary" title="Previous value whose length differs from value + 1 in a selected encoding">«</button>
+        <button type="button" id="inspect-prev-boundary" aria-label="Previous boundary" title="Previous value whose length (or being out of range or not encodable) differs from value + 1 in a selected encoding">«</button>
         <button type="button" id="inspect-dec" aria-label="Previous value" title="Value − 1">−</button>
         <input id="inspect" type="text" inputmode="text" placeholder="e.g. 1738, 0xf8, 2^64-1" autocomplete="off" spellcheck="false" />
         <button type="button" id="inspect-inc" aria-label="Next value" title="Value + 1">+</button>
-        <button type="button" id="inspect-next-boundary" aria-label="Next length boundary" title="Next value whose length differs from value + 1 in a selected encoding">»</button>
+        <button type="button" id="inspect-next-boundary" aria-label="Next boundary" title="Next value whose length (or being out of range or not encodable) differs from value + 1 in a selected encoding">»</button>
         <span id="inspect-status"></span>
       </p>
-      <p class="hint">Marks the value in the plots and lists its canonical encodings and how many sequences decode to it, next to the same for value + 1 to show boundaries; rows whose length changes between the two are highlighted. The x column follows the selected x axis. Click a plot to inspect the value under the cursor; −/+ or ↑/↓ step by one, «/» jump to the previous or next length boundary.</p>
+      <p class="hint">Marks the value in the plots and lists its canonical encodings and how many sequences decode to it, next to the same for value + 1 to show boundaries; rows whose length, or whether the value is out of range or not encodable, changes between the two are highlighted. The x column follows the selected x axis. Click a plot to inspect the value under the cursor; −/+ or ↑/↓ step by one, «/» jump to the previous or next boundary.</p>
       <div id="inspect-tables"></div>
     </section>
 

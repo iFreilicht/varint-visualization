@@ -6,6 +6,7 @@
 // the values a spec forbids (UTF surrogates and, for UTF-8, everything above U+10FFFF). Formats
 // without such checks ignore the mode.
 // encode(value, decoder = STRICT) returns the shortest sequence that the decoder in that mode accepts, or null if the value is not encodable.
+// strictGap (optional) is the inclusive [first, last] range of values below maxValue that STRICT mode cannot encode (the surrogates).
 // maxValue is the largest encodable value in STRICT mode; maxValueLenient (optional) is the one for the other modes.
 // lead(b, decoder) returns the total sequence lengths a sequence starting with byte b can have.
 // variants(v, decoder) returns every sequence that decodes to v (only the shortest one from CANONICAL on).
@@ -376,6 +377,7 @@ const utf8 = {
   lengths: range(1, 6),
   maxValue: 0x10ffffn,
   maxValueLenient: 0x7fffffffn,
+  strictGap: [0xd800n, 0xdfffn],
   decode(b, decoder) {
     const b0 = b[0];
     if (b0 < 0x80) return b.length === 1 ? BigInt(b0) : null;
@@ -427,6 +429,7 @@ const utf16 = {
   hasStrictMode: true,
   lengths: [2, 4],
   maxValue: 0x10ffffn,
+  strictGap: [0xd800n, 0xdfffn],
   decode(b, decoder) {
     if (b.length === 2) {
       const u = (b[0] << 8) | b[1];

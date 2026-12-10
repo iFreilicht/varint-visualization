@@ -219,6 +219,19 @@ test("boundary buttons jump to the next and previous length boundary and highlig
   await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(0);
 });
 
+test("boundary buttons also stop where a value becomes not encodable or out of range", async ({ page }) => {
+  await page.goto("/#view=function&decoder=strict&enc=utf16&value=55000");
+  await page.click("#inspect-next-boundary");
+  await expect(page.locator("#inspect")).toHaveValue(String(0xd7ff));
+  await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(1);
+  await page.click("#inspect-next-boundary");
+  await expect(page.locator("#inspect")).toHaveValue(String(0xdfff));
+  await page.click("#inspect-next-boundary");
+  await page.click("#inspect-next-boundary");
+  await expect(page.locator("#inspect")).toHaveValue(String(0x10ffff));
+  await expect(page.locator("#inspect-next-boundary")).toBeDisabled();
+});
+
 test("clicking in the encoded length plot inspects the value, dragging does not", async ({ page }) => {
   await page.goto("/#view=lengths&scale=linear&decoder=lenient&enc=bijou64,leb128&range=0,1,0,1000");
   const box = await page.locator("#chart figure").first().boundingBox();

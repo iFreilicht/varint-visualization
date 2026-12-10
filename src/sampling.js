@@ -167,28 +167,30 @@ function lengthIntervals(enc, decoder = STRICT) {
   return cache.get(enc);
 }
 
-/** Length of the canonical encoding of v, or null if v is not encodable. */
-const canonicalLength = (enc, v, decoder = STRICT) => (v > maxValueOf(enc, decoder) ? null : (enc.encode(v, decoder)?.length ?? null));
-
-/** Whether the canonical encodings of v and v + 1 differ in length. */
-export function lengthChanges(enc, v, decoder = STRICT) {
-  const a = canonicalLength(enc, v, decoder);
-  const b = canonicalLength(enc, v + 1n, decoder);
-  return a !== null && b !== null && a !== b;
+/** What the canonical encoding of v looks like: its length, "out of range" past the maximum or "not encodable" inside a gap. */
+function encodingState(enc, v, decoder = STRICT) {
+  if (v > maxValueOf(enc, decoder)) return "out of range";
+  return enc.encode(v, decoder)?.length ?? "not encodable";
 }
 
-/** The values v (ascending) where the canonical length of enc changes from v to v + 1. */
-export function lengthBoundaries(enc, decoder = STRICT) {
-  return lengthIntervals(enc, decoder)
-    .map(({ lo }) => lo - 1n)
-    .filter((v) => v >= 0n && lengthChanges(enc, v, decoder));
+/** Whether v and v + 1 differ in the length of their canonical encodings, or in being out of range or not encodable. */
+export function isBoundary(enc, v, decoder = STRICT) {
+  return encodingState(enc, v, decoder) !== encodingState(enc, v + 1n, decoder);
 }
 
-/** The nearest length boundary of any of encs after (dir 1) or before (dir -1) v, or null. */
+/** The values v (ascending) where the state of enc (see isBoundary) changes from v to v + 1. */
+export function boundaries(enc, decoder = STRICT) {
+  const points = lengthIntervals(enc, decoder).map(({ lo }) => lo - 1n);
+  points.push(maxValueOf(enc, decoder));
+  if (decoder >= STRICT && enc.strictGap) points.push(enc.strictGap[0] - 1n, enc.strictGap[1]);
+  return [...new Set(points)].filter((v) => v >= 0n && isBoundary(enc, v, decoder)).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+}
+
+/** The nearest boundary of any of encs after (dir 1) or before (dir -1) v, or null. */
 export function nextBoundary(encs, v, dir, decoder = STRICT) {
   let best = null;
   for (const enc of encs) {
-    for (const b of lengthBoundaries(enc, decoder)) {
+    for (const b of boundaries(enc, decoder)) {
       if (dir > 0 ? b > v && (best === null || b < best) : b < v && (best === null || b > best)) best = b;
     }
   }

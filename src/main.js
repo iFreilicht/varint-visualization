@@ -1,5 +1,5 @@
 import { DECODER_NAMES, ENCODINGS, CANONICAL, byId, maxValueOf, toHex } from "./encodings.js";
-import { canonicalValueRange, lengthChanges, maxX, nextBoundary, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
+import { canonicalValueRange, isBoundary, maxX, nextBoundary, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
 import * as functionView from "./views/function.js";
 import * as lengthsView from "./views/lengths.js";
@@ -249,7 +249,7 @@ function stepInspect(delta) {
   setInspect(v < 0n ? 0n : v > MAX_VALUE ? MAX_VALUE : v);
 }
 
-/** Jumps to the next (dir 1) or previous (dir -1) value whose length differs from value + 1 in a selected encoding. */
+/** Jumps to the next (dir 1) or previous (dir -1) value whose encoding state (length, out of range, not encodable) differs from value + 1 in a selected encoding. */
 function jumpBoundary(dir) {
   const b = nextBoundary(state.encodings, state.inspect ?? 0n, dir, state.decoder);
   if (b !== null) setInspect(b);
@@ -257,7 +257,7 @@ function jumpBoundary(dir) {
 
 const X_HEADERS = { be: "x (bytes as integer)", shortlex: "x (shortlex index)" };
 
-/** A table of v in every selected encoding; the bytes and x follow the selected x mode. Rows whose length changes between the inspected value and value + 1 are highlighted. */
+/** A table of v in every selected encoding; the bytes and x follow the selected x mode. Rows whose state changes between the inspected value and value + 1 are highlighted. */
 function inspectTable(id, title, v) {
   const base = state.inspect;
   const section = document.createElement("div");
@@ -273,7 +273,7 @@ function inspectTable(id, title, v) {
   const body = table.createTBody();
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
-    if (lengthChanges(enc, base, state.decoder)) tr.className = "boundary";
+    if (isBoundary(enc, base, state.decoder)) tr.className = "boundary";
     const max = maxValueOf(enc, state.decoder);
     const b = v > max ? null : enc.encode(v, state.decoder);
     const shown = b && reversed(enc, state.x) ? Array.from(b).reverse() : b;
