@@ -9,7 +9,6 @@
 // littleEndian is true when the last byte of a sequence is the most significant one (the "native" x mode then sorts by it).
 
 export const U64_MAX = (1n << 64n) - 1n;
-export const U128_MAX = (1n << 128n) - 1n;
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -484,7 +483,6 @@ export const ENCODINGS = [
   fixed("u32be", "u32 BE", 4),
   fixed("u64be", "u64 BE", 8),
   fixed("u64le", "u64 LE", 8, true),
-  fixed("u128be", "u128 BE", 16),
 ];
 
 export const byId = Object.fromEntries(ENCODINGS.map((e) => [e.id, e]));

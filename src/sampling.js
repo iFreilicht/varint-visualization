@@ -45,7 +45,7 @@ export const SCALES = {
 
 // SHORTLEX_START[L] = index of the first sequence of length L.
 export const SHORTLEX_START = [0n, 0n];
-for (let L = 2; L <= 18; L++) SHORTLEX_START[L] = SHORTLEX_START[L - 1] + (1n << BigInt(8 * (L - 1)));
+for (let L = 2; L <= 11; L++) SHORTLEX_START[L] = SHORTLEX_START[L - 1] + (1n << BigInt(8 * (L - 1)));
 
 /** Whether mode reads the bytes of enc last to first. */
 const reversed = (enc, mode) => mode === "native" && enc.littleEndian === true;
@@ -88,7 +88,7 @@ export function candidates(enc, x, mode) {
     return out;
   }
   let L = 1;
-  while (L < 17 && SHORTLEX_START[L + 1] <= x) L++;
+  while (L < 10 && SHORTLEX_START[L + 1] <= x) L++;
   if (!enc.lengths.includes(L)) return [];
   const b = hexBytes(x - SHORTLEX_START[L], L);
   return [reversed(enc, mode) ? b.reverse() : b];

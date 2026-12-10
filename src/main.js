@@ -111,11 +111,12 @@ export function parseValue(text) {
 
 function defaultRange() {
   const encs = state.encodings.length ? state.encodings : ENCODINGS;
-  const up8 = (t) => Math.ceil(t / 8 - 1e-9) * 8;
+  // Shortlex indices overshoot 2^(8k) by a fraction of a percent, which must not add another byte.
+  const up8 = (t, eps = 1e-9) => Math.ceil(t / 8 - eps) * 8;
   const S = SCALES[state.scale];
   return {
     x0: 0,
-    x1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxX(e, state.xMode))))) - 1),
+    x1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(maxX(e, state.xMode)))), 0.01) - 1),
     y0: 0,
     y1: S.fromValue(2 ** up8(Math.max(...encs.map((e) => tOf(e.maxValue)))) - 1),
   };

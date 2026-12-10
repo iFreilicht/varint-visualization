@@ -48,7 +48,7 @@ For each encoding: what each possible first byte announces (a 1-byte value, the 
 | [UTF-8](https://www.rfc-editor.org/rfc/rfc3629) | unary prefix, 6 bits per continuation byte | strict = RFC 3629; lenient = RFC 2279's 6-byte, 31-bit form with over-long forms and surrogates |
 | [UTF-16BE](https://www.rfc-editor.org/rfc/rfc2781) | 16-bit units, surrogate pairs above U+FFFF | lenient accepts lone surrogates (WTF-16) |
 | [Git offset varint](https://git-scm.com/docs/pack-format) | 7-bit groups, most significant first, +1 per continuation | bijective, no difference |
-| u32/u64/u128 BE, u64 LE | fixed width | references |
+| u32/u64 BE, u64 LE | fixed width | references |
 
 The decoders and canonical encoders live in [src/encodings.js](src/encodings.js) and are tested against the article's worked example and length table, and exhaustively over all 1- and 2-byte sequences ([test/encodings.test.mjs](test/encodings.test.mjs)).
 
