@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENCODINGS, byId, toHex } from "../src/encodings.js";
-import { candidates, canonicalValueRange, rng, xOfBytes } from "../src/sampling.js";
+import { candidates, canonicalValueRange, lengthBoundaries, lengthChanges, nextBoundary, rng, xOfBytes } from "../src/sampling.js";
 
 const MODES = [];
 for (const index of ["be", "shortlex"]) for (const native of [false, true]) MODES.push({ index, native });
@@ -67,4 +67,27 @@ test("canonicalValueRange() matches brute force over small x windows", () => {
       }
     }
   }
+});
+
+test("lengthBoundaries() lists exactly the values whose canonical length differs from value + 1", () => {
+  for (const enc of ENCODINGS) {
+    const found = new Set(lengthBoundaries(enc).map(String));
+    const expected = new Set();
+    const probe = (v) => {
+      if (v >= 0n && lengthChanges(enc, v)) expected.add(String(v));
+    };
+    for (let v = 0n; v < 70000n; v++) probe(v);
+    for (let k = 1n; k <= 130n; k++) for (const d of [-2n, -1n, 0n, 1n]) probe((1n << k) + d);
+    for (const v of expected) assert.ok(found.has(v), `${enc.id} misses ${v}`);
+    for (const v of found) assert.ok(lengthChanges(enc, BigInt(v)), `${enc.id} lists ${v}`);
+  }
+});
+
+test("nextBoundary() finds the nearest boundary of the given encodings in both directions", () => {
+  const encs = [byId.bijou64, byId.leb128];
+  assert.equal(nextBoundary(encs, 0n, 1), 127n);
+  assert.equal(nextBoundary(encs, 127n, 1), 247n);
+  assert.equal(nextBoundary(encs, 247n, -1), 127n);
+  assert.equal(nextBoundary(encs, 127n, -1), null);
+  assert.equal(nextBoundary([byId.u64be], 0n, 1), null);
 });

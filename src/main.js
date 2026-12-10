@@ -1,5 +1,5 @@
 import { ENCODINGS, byId, toHex } from "./encodings.js";
-import { canonicalValueRange, maxX, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
+import { canonicalValueRange, lengthChanges, maxX, nextBoundary, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
 import * as functionView from "./views/function.js";
 import * as lengthsView from "./views/lengths.js";
@@ -249,10 +249,17 @@ function stepInspect(delta) {
   setInspect(v < 0n ? 0n : v > MAX_VALUE ? MAX_VALUE : v);
 }
 
+/** Jumps to the next (dir 1) or previous (dir -1) value whose length differs from value + 1 in a selected encoding. */
+function jumpBoundary(dir) {
+  const b = nextBoundary(state.encodings, state.inspect ?? 0n, dir);
+  if (b !== null) setInspect(b);
+}
+
 const X_HEADERS = { be: "x (bytes as integer)", shortlex: "x (shortlex index)" };
 
-/** A table of v in every selected encoding; the bytes and x follow the selected x mode. */
+/** A table of v in every selected encoding; the bytes and x follow the selected x mode. Rows whose length changes between the inspected value and value + 1 are highlighted. */
 function inspectTable(id, title, v) {
+  const base = state.inspect;
   const section = document.createElement("div");
   section.id = id;
   const h = document.createElement("h3");
@@ -266,6 +273,7 @@ function inspectTable(id, title, v) {
   const body = table.createTBody();
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
+    if (lengthChanges(enc, base)) tr.className = "boundary";
     const b = v > enc.maxValue ? null : enc.encode(v);
     const shown = b && reversed(enc, state.x) ? Array.from(b).reverse() : b;
     const cells = [enc.name, b ? toHex(shown) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", String(v > enc.maxValue ? 0 : enc.variants(v, state.strict).length), b ? fmtX(xOfBytes(b, state.x, enc)) : ""];
@@ -294,6 +302,9 @@ function inspectTable(id, title, v) {
 function renderInspector() {
   const v = state.inspect;
   document.getElementById("inspect-status").textContent = v === null ? "" : `= ${fmtValue(v)}`;
+  const none = (dir) => nextBoundary(state.encodings, v ?? 0n, dir) === null;
+  document.getElementById("inspect-prev-boundary").disabled = none(-1);
+  document.getElementById("inspect-next-boundary").disabled = none(1);
   document.getElementById("inspect-tables").replaceChildren(...(v === null ? [] : [inspectTable("inspect-v", "Value", v), inspectTable("inspect-next", "Value + 1", v + 1n)]));
 }
 
@@ -446,6 +457,8 @@ function initControls() {
     scheduleRender();
   });
 
+  document.getElementById("inspect-prev-boundary").addEventListener("click", () => jumpBoundary(-1));
+  document.getElementById("inspect-next-boundary").addEventListener("click", () => jumpBoundary(1));
   document.getElementById("inspect-dec").addEventListener("click", () => stepInspect(-1n));
   document.getElementById("inspect-inc").addEventListener("click", () => stepInspect(1n));
   input.addEventListener("keydown", (e) => {

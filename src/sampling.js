@@ -162,6 +162,34 @@ function lengthIntervals(enc) {
   return lengthStarts.get(enc);
 }
 
+/** Length of the canonical encoding of v, or null if v is not encodable. */
+const canonicalLength = (enc, v) => (v > enc.maxValue ? null : (enc.encode(v)?.length ?? null));
+
+/** Whether the canonical encodings of v and v + 1 differ in length. */
+export function lengthChanges(enc, v) {
+  const a = canonicalLength(enc, v);
+  const b = canonicalLength(enc, v + 1n);
+  return a !== null && b !== null && a !== b;
+}
+
+/** The values v (ascending) where the canonical length of enc changes from v to v + 1. */
+export function lengthBoundaries(enc) {
+  return lengthIntervals(enc)
+    .map(({ lo }) => lo - 1n)
+    .filter((v) => v >= 0n && lengthChanges(enc, v));
+}
+
+/** The nearest length boundary of any of encs after (dir 1) or before (dir -1) v, or null. */
+export function nextBoundary(encs, v, dir) {
+  let best = null;
+  for (const enc of encs) {
+    for (const b of lengthBoundaries(enc)) {
+      if (dir > 0 ? b > v && (best === null || b < best) : b < v && (best === null || b > best)) best = b;
+    }
+  }
+  return best;
+}
+
 /**
  * Smallest and largest value of the canonical sequences (those encode() would produce, so no
  * over-long forms) whose x lies in [xlo, xhi], or null if there are none.

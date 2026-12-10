@@ -202,3 +202,19 @@ test("shift-hover anchors on the function closest to the cursor, so each of two 
   }
   expect(valid).toEqual({ vu64: true, "Git offset varint": true });
 });
+
+test("boundary buttons jump to the next and previous length boundary and highlight the rows that change", async ({ page }) => {
+  await page.goto("/#view=function&strict=0&enc=bijou64,leb128&value=0");
+  await page.click("#inspect-next-boundary");
+  await expect(page.locator("#inspect")).toHaveValue("127");
+  await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(1);
+  await expect(page.locator("#inspect-next tbody tr.boundary")).toHaveText(/LEB128/);
+  await page.click("#inspect-next-boundary");
+  await expect(page.locator("#inspect")).toHaveValue("247");
+  await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveText(/bijou64/);
+  await page.click("#inspect-prev-boundary");
+  await expect(page.locator("#inspect")).toHaveValue("127");
+  await expect(page.locator("#inspect-prev-boundary")).toBeDisabled();
+  await page.fill("#inspect", "128");
+  await expect(page.locator("#inspect-v tbody tr.boundary")).toHaveCount(0);
+});

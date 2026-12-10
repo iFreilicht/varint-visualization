@@ -20,6 +20,8 @@
   --enc-utf16: #6a4ce2;
   --enc-git: #ec4647;
   --enc-reference: #6b6b6b;
+  --boundary-bg: #fff1b8;
+  --boundary-edge: #8a6100;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +47,8 @@
     --enc-utf16: #9887ef;
     --enc-git: #eb6263;
     --enc-reference: #9c9c9c;
+  --boundary-bg: #4d3f0b;
+  --boundary-edge: #f2c94c;
   }
 }
 
@@ -70,6 +74,8 @@
   --enc-utf16: #9887ef;
   --enc-git: #eb6263;
   --enc-reference: #9c9c9c;
+  --boundary-bg: #4d3f0b;
+  --boundary-edge: #f2c94c;
 }
 
 body {
@@ -318,6 +324,19 @@ td {
 
 tbody th {
   font-weight: normal;
+}
+
+/* A length boundary: text stays --text-primary (15:1 on light, 9:1 on dark); the edge is a second cue besides the color. */
+tr.boundary > * {
+  background: var(--boundary-bg);
+}
+
+#inspect-tables tr > :first-child {
+  padding-left: 8px;
+}
+
+tr.boundary > :first-child {
+  box-shadow: inset 4px 0 0 var(--boundary-edge);
 }
 
 code {
