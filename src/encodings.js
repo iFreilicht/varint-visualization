@@ -6,6 +6,7 @@
 // encode(value) returns the canonical (shortest) sequence, or null if the value is not encodable.
 // lead(b, strict) returns the total sequence lengths a sequence starting with byte b can have.
 // variants(v, strict) returns every sequence that decodes to v (only the canonical one when strict).
+// littleEndian is true when the last byte of a sequence is the most significant one (the "native" x mode then sorts by it).
 
 export const U64_MAX = (1n << 64n) - 1n;
 export const U128_MAX = (1n << 128n) - 1n;
@@ -161,6 +162,7 @@ function leb128Body(b) {
 
 const leb128 = {
   id: "leb128",
+  littleEndian: true,
   name: "LEB128",
   description: "7-bit groups, little-endian, continuation bit (strict: no trailing zero group)",
   url: "https://en.wikipedia.org/wiki/LEB128",
@@ -245,6 +247,7 @@ const gitVarint = {
 
 const vu64 = {
   id: "vu64",
+  littleEndian: true,
   name: "vu64",
   description: "unary length prefix in first byte (like UTF-8), payload little-endian (strict: shortest form)",
   url: "https://docs.rs/vu64",
@@ -294,6 +297,7 @@ const VU128_MIN = [0n, 0n, 1n << 7n, 1n << 14n, 1n << 21n];
 
 const vu128 = {
   id: "vu128",
+  littleEndian: true,
   name: "vu128",
   description: "unary prefix up to 4 bytes, then 0xF0|(n−1) + n little-endian bytes (decode_u64; strict: shortest form)",
   url: "https://docs.rs/vu128",
@@ -455,6 +459,7 @@ function fixed(id, name, bytes, littleEndian = false) {
     url: null,
     hasStrictMode: false,
     reference: true,
+    littleEndian,
     lengths: [bytes],
     maxValue: max,
     decode: (b) => (b.length !== bytes ? null : littleEndian ? readLE(b) : readBE(b)),

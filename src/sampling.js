@@ -5,7 +5,9 @@
 //   "be":       the bytes read as one big-endian integer (leading zero bytes are not visible,
 //               so one x can stand for sequences of several lengths),
 //   "shortlex": the index of the sequence when all sequences are ordered by length, then
-//               lexicographically (every sequence has its own x).
+//               lexicographically (every sequence has its own x),
+//   "native":   shortlex, but the bytes of little-endian encodings are compared last to first,
+//               so their most significant byte is the primary key like in the big-endian ones.
 
 export const tOf = (v) => Math.log2(Number(v) + 1);
 
@@ -45,9 +47,12 @@ export const SCALES = {
 export const SHORTLEX_START = [0n, 0n];
 for (let L = 2; L <= 18; L++) SHORTLEX_START[L] = SHORTLEX_START[L - 1] + (1n << BigInt(8 * (L - 1)));
 
-export function xOfBytes(bytes, mode) {
+/** Whether mode reads the bytes of enc last to first. */
+const reversed = (enc, mode) => mode === "native" && enc.littleEndian === true;
+
+export function xOfBytes(bytes, mode, enc) {
   let v = 0n;
-  for (const b of bytes) v = (v << 8n) | BigInt(b);
+  for (const b of reversed(enc, mode) ? Array.from(bytes).reverse() : bytes) v = (v << 8n) | BigInt(b);
   return mode === "be" ? v : SHORTLEX_START[bytes.length] + v;
 }
 
@@ -85,7 +90,8 @@ export function candidates(enc, x, mode) {
   let L = 1;
   while (L < 17 && SHORTLEX_START[L + 1] <= x) L++;
   if (!enc.lengths.includes(L)) return [];
-  return [hexBytes(x - SHORTLEX_START[L], L)];
+  const b = hexBytes(x - SHORTLEX_START[L], L);
+  return [reversed(enc, mode) ? b.reverse() : b];
 }
 
 /** Small deterministic PRNG (mulberry32). */

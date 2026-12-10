@@ -28,7 +28,7 @@ const state = {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (VIEWS[p.get("view")]) state.view = p.get("view");
-  if (["be", "shortlex"].includes(p.get("x"))) state.xMode = p.get("x");
+  if (["be", "shortlex", "native"].includes(p.get("x"))) state.xMode = p.get("x");
   if (SCALES[p.get("scale")]) state.scale = p.get("scale");
   if (["multiples", "overlay"].includes(p.get("layout"))) state.layout = p.get("layout");
   if (p.has("strict")) state.strict = p.get("strict") === "1";
@@ -227,7 +227,7 @@ function renderInspector() {
   for (const enc of state.encodings) {
     const tr = document.createElement("tr");
     const b = v > enc.maxValue ? null : enc.encode(v);
-    const cells = [enc.name, b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", b ? fmtX(xOfBytes(b, "be")) : "", b ? fmtX(xOfBytes(b, "shortlex")) : ""];
+    const cells = [enc.name, b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", b ? String(b.length) : "", b ? fmtX(xOfBytes(b, "be", enc)) : "", b ? fmtX(xOfBytes(b, "shortlex", enc)) : "", b ? fmtX(xOfBytes(b, "native", enc)) : ""];
     cells.forEach((c, i) => {
       const td = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) {

@@ -20,7 +20,7 @@ All views share the encoding selection, the decoder mode and the value inspector
 
 ### Function plot
 
-- **x axis**: *Bytes as integer* reads the byte sequence as one big-endian number. Leading zero bytes vanish, so one x can stand for sequences of several lengths (only fixed-width formats and UTF-16 have those). *Shortlex index* numbers all sequences by length, then lexicographically, so every sequence has its own x; the 1-byte sequences are 0–255, the 2-byte ones 256–65 791, and so on.
+- **x axis**: *Bytes as integer* reads the byte sequence as one big-endian number. Leading zero bytes vanish, so one x can stand for sequences of several lengths (only fixed-width formats and UTF-16 have those). *Shortlex index* numbers all sequences by length, then lexicographically, so every sequence has its own x; the 1-byte sequences are 0–255, the 2-byte ones 256–65 791, and so on. *Native shortlex* is the same, but the little-endian encodings (LEB128, vu64, vu128, u64 LE) compare their bytes last to first, so each encoding is ordered by its own most significant byte and its plot stays smooth; the other encodings are unchanged. The x axes then differ per encoding, but the length boundaries line up.
 - **Scale**: log₂(v + 1) on both axes shows the whole range up to 2¹²⁸; linear is for zoomed-in windows (use *Zoom to* presets).
 - **Decoders**: *Lenient* accepts over-long forms where real decoders do (see [Encodings](#encodings)); *Strict* accepts only the canonical form.
 - **Small multiples / Overlay**: one panel per encoding, or all in one plot (best with three or fewer encodings).

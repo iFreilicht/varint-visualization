@@ -8,6 +8,8 @@ const shots = {
   "function-multiples": "view=function&x=be&layout=multiples&strict=0",
   "function-multiples-strict": "view=function&x=be&layout=multiples&strict=1",
   "function-shortlex": "view=function&x=shortlex&layout=multiples&strict=0",
+  "function-native": "view=function&x=native&layout=multiples&strict=0",
+  "function-native-dark": "view=function&x=native&layout=multiples&strict=0&theme=dark",
   "function-overlay": "view=function&x=be&layout=overlay&strict=0&enc=bijou64,leb128,varu64,u64be&value=1738",
   "function-linear-2byte": "view=function&x=be&scale=linear&layout=multiples&strict=0&range=32768,65536,0,17000&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",
   "function-linear-f8": "view=function&x=be&scale=linear&layout=multiples&strict=0&range=63488,65536,0,1024&enc=bijou64,leb128,varu64,vu64,vu128,utf8,git,u64le",

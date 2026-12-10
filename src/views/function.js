@@ -57,7 +57,7 @@ function compute(encs, state, w, h) {
         const py = rowOf(v);
         if (py < 0 || py >= h) return;
         for (const b of r.enc.variants(v, state.strict)) {
-          const c = colOf(xOfBytes(b, state.xMode));
+          const c = colOf(xOfBytes(b, state.xMode, r.enc));
           if (c >= 0 && c < w) r.points[py * w + c] = 1;
         }
       });
@@ -145,7 +145,11 @@ function panel(encs, state, w, h, title, app) {
   ctx.textBaseline = "alphabetic";
   ctx.fillText(title, M.left, 16);
   const unit = state.scale === "log" ? " (+1, log₂)" : "";
-  const xLabel = state.xMode === "be" ? `x: bytes as big-endian integer${unit}` : `x: shortlex index of byte sequence${unit}`;
+  const xLabel = {
+    be: `x: bytes as big-endian integer${unit}`,
+    shortlex: `x: shortlex index of byte sequence${unit}`,
+    native: `x: shortlex index, native byte order${unit}`,
+  }[state.xMode];
   drawAxes(ctx, plot, state, xLabel, `y: decoded value${unit}`);
 
   const results = compute(encs, state, plot.w, plot.h);
@@ -217,7 +221,7 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.setLineDash([]);
     for (const enc of encs) {
       for (const b of enc.variants(state.inspect, state.strict)) {
-        const [px] = fromU(S.fwd(xOfBytes(b, state.xMode)), 0);
+        const [px] = fromU(S.fwd(xOfBytes(b, state.xMode, enc)), 0);
         ring(px, py, encColor(enc), false);
       }
     }

@@ -7,7 +7,7 @@ function collectErrors(page) {
   return errors;
 }
 
-for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&strict=1", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
+for (const hash of ["view=function&layout=multiples", "view=function&layout=overlay&x=shortlex&strict=1", "view=function&layout=multiples&x=native", "view=lengths&scale=linear", "view=bytemap&strict=1"]) {
   test(`renders ${hash} without errors`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(`/#${hash}`);
