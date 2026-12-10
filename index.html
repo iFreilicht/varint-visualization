@@ -51,7 +51,7 @@
         <label><input type="radio" name="layout" value="multiples" /> Small multiples</label>
         <label><input type="radio" name="layout" value="overlay" /> Overlay</label>
       </fieldset>
-      <fieldset data-for-view="function bytemap">
+      <fieldset data-for-view="function lengths bytemap">
         <legend>Decoders</legend>
         <label title="Accept over-long (non-canonical) forms, as many real decoders do"><input type="radio" name="strict" value="0" /> Lenient</label>
         <label title="Reject everything but the canonical form"><input type="radio" name="strict" value="1" /> Strict</label>
@@ -69,7 +69,7 @@
       (the y axis fits the canonical values in that range).
       Hover for the value under the cursor and every byte sequence that decodes to it, click to inspect it. Hold Shift to see the byte sequence under the cursor instead.
     </p>
-    <p class="hint" data-for-view="lengths">Encoded (canonical) length in bytes for every value; hatched = not encodable (UTF surrogates).</p>
+    <p class="hint" data-for-view="lengths">Shortest encoded length in bytes for every value in the selected decoder mode; hatched = not encodable (UTF surrogates, strict only).</p>
     <p class="hint" data-for-view="bytemap">Left: what each possible first byte announces. Right: every two-byte sequence, colored by the value it decodes to.</p>
 
     <main id="chart"></main>

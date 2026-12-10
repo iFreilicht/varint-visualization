@@ -91,3 +91,13 @@ test("nextBoundary() finds the nearest boundary of the given encodings in both d
   assert.equal(nextBoundary(encs, 127n, -1), null);
   assert.equal(nextBoundary([byId.u64be], 0n, 1), null);
 });
+
+test("length boundaries follow the decoder mode", () => {
+  // Strict UTF-16 skips the surrogates, lenient encodes them as lone units.
+  assert.equal(lengthChanges(byId.utf16, 0xd7ffn, true), false);
+  assert.equal(lengthChanges(byId.utf16, 0xffffn, true), true);
+  assert.deepEqual(lengthBoundaries(byId.utf16, false), [0xffffn]);
+  // Lenient UTF-8 has 5- and 6-byte forms.
+  assert.deepEqual(lengthBoundaries(byId.utf8, true), [0x7fn, 0x7ffn, 0xffffn]);
+  assert.deepEqual(lengthBoundaries(byId.utf8, false), [0x7fn, 0x7ffn, 0xffffn, 0x1fffffn, 0x3ffffffn]);
+});

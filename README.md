@@ -33,7 +33,7 @@ Plots are sampled, not enumerated: per pixel column the view decodes up to 48 by
 
 ### Encoded length
 
-One row per encoding, colored and labeled by the canonical encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
+One row per encoding, colored and labeled by the shortest encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. *Strict* decoders leave gaps (hatched): UTF-8 and UTF-16 cannot encode the surrogates U+D800–U+DFFF, and both stop at U+10FFFF. *Lenient* decoders accept them, so the gaps close, and UTF-8 reaches 2³¹ − 1 with 5- and 6-byte forms. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
 
 ### Byte maps
 

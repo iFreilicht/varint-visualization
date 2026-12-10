@@ -133,3 +133,16 @@ test("variants() lists exactly the sequences that decode to a value", () => {
     }
   }
 });
+
+test("lenient canonical encoding covers the strict gaps", () => {
+  assert.equal(byId.utf8.encode(0xd800n), null);
+  assert.equal(toHex(byId.utf8.encode(0xd800n, false)), "ed a0 80");
+  assert.equal(byId.utf8.decode(byId.utf8.encode(0xd800n, false), false), 0xd800n);
+  assert.equal(toHex(byId.utf8.encode(0x7fffffffn, false)), "fd bf bf bf bf bf");
+  assert.equal(byId.utf8.encode(0x80000000n, false), null);
+  assert.equal(byId.utf8.encode(0x110000n, true), null);
+  assert.equal(byId.utf8.encode(0x110000n, false).length, 4);
+  assert.equal(toHex(byId.utf16.encode(0xdc00n, false)), "dc 00");
+  assert.equal(byId.utf16.decode(byId.utf16.encode(0xdc00n, false), false), 0xdc00n);
+  assert.equal(byId.utf16.encode(0x110000n, false), null);
+});

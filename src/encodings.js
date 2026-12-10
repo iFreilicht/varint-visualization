@@ -3,7 +3,8 @@
 // decode(bytes, strict) returns the value (BigInt) if `bytes` is exactly one complete, valid
 // sequence, otherwise null. `strict` enables the canonicality checks a format's spec or reference
 // decoder demands (or that a careful implementation would add); formats without such checks ignore it.
-// encode(value) returns the canonical (shortest) sequence, or null if the value is not encodable.
+// encode(value, strict = true) returns the canonical (shortest) sequence that the decoder in that mode accepts, or null if the value is not encodable.
+// maxValue is the largest encodable value; maxValueLenient (optional) is the one for lenient mode.
 // lead(b, strict) returns the total sequence lengths a sequence starting with byte b can have.
 // variants(v, strict) returns every sequence that decodes to v (only the canonical one when strict).
 // littleEndian is true when the last byte of a sequence is the most significant one (the native byte order then sorts by it).
@@ -366,6 +367,7 @@ const utf8 = {
   hasStrictMode: true,
   lengths: range(1, 6),
   maxValue: 0x10ffffn,
+  maxValueLenient: 0x7fffffffn,
   decode(b, strict) {
     const b0 = b[0];
     if (b0 < 0x80) return b.length === 1 ? BigInt(b0) : null;
@@ -379,10 +381,10 @@ const utf8 = {
     if (strict && (v < UTF8_MIN[L] || v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff))) return null;
     return BigInt(v);
   },
-  encode(v) {
-    if (v < 0n || v > 0x10ffffn || (v >= 0xd800n && v <= 0xdfffn)) return null;
+  encode(v, strict = true) {
+    if (v < 0n || v > (strict ? this.maxValue : this.maxValueLenient) || (strict && v >= 0xd800n && v <= 0xdfffn)) return null;
     const n = Number(v);
-    return utf8At(n, n < 0x80 ? 1 : n < 0x800 ? 2 : n < 0x10000 ? 3 : 4);
+    return utf8At(n, UTF8_MIN.findLastIndex((min) => n >= min));
   },
   variants(v, strict) {
     if (strict) {
@@ -429,8 +431,8 @@ const utf16 = {
     }
     return null;
   },
-  encode(v) {
-    if (v < 0n || v > 0x10ffffn || (v >= 0xd800n && v <= 0xdfffn)) return null;
+  encode(v, strict = true) {
+    if (v < 0n || v > 0x10ffffn || (strict && v >= 0xd800n && v <= 0xdfffn)) return null;
     const n = Number(v);
     if (n < 0x10000) return Uint8Array.of(n >> 8, n & 0xff);
     const u = n - 0x10000;
@@ -486,5 +488,8 @@ export const ENCODINGS = [
 ];
 
 export const byId = Object.fromEntries(ENCODINGS.map((e) => [e.id, e]));
+
+/** The largest encodable value of enc in the given decoder mode. */
+export const maxValueOf = (enc, strict) => (strict ? enc.maxValue : (enc.maxValueLenient ?? enc.maxValue));
 
 export const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ");

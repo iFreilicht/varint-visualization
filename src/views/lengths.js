@@ -1,33 +1,33 @@
 // Encoded length per value: one row per encoding, colored and labeled by byte count.
 import { SCALES } from "../sampling.js";
 import { cssVar, fmtValue, hatch, lengthColor, makeCanvas, onDrag, ticks } from "../chart.js";
-import { toHex } from "../encodings.js";
+import { maxValueOf, toHex } from "../encodings.js";
 
 const ROW_H = 28;
 const LABEL_W = 132;
 const M = { top: 10, right: 12, bottom: 44 };
 
-function lengthAt(enc, v) {
-  if (v > enc.maxValue) return -1;
-  const b = enc.encode(v);
+function lengthAt(enc, v, strict) {
+  if (v > maxValueOf(enc, strict)) return -1;
+  const b = enc.encode(v, strict);
   return b === null ? 0 : b.length;
 }
 
 /** Per pixel column: encoded length at the column's first value (0 = not encodable, -1 = out of range). */
-function computeRow(enc, S, x0, x1, w) {
+function computeRow(enc, S, x0, x1, w, strict) {
   const out = new Int8Array(w);
   let hi = S.ceil(x0);
   for (let c = 0; c < w; c++) {
     const lo = hi;
     hi = S.ceil(x0 + ((c + 1) / w) * (x1 - x0));
     if (hi <= lo) {
-      out[c] = c > 0 ? out[c - 1] : lengthAt(enc, lo);
+      out[c] = c > 0 ? out[c - 1] : lengthAt(enc, lo, strict);
       continue;
     }
-    const L = lengthAt(enc, lo);
+    const L = lengthAt(enc, lo, strict);
     // Gaps (e.g. UTF-16 surrogates) can sit inside a column; probe its middle and end too.
-    const mid = lengthAt(enc, lo + (hi - lo) / 2n);
-    const end = lengthAt(enc, hi - 1n);
+    const mid = lengthAt(enc, lo + (hi - lo) / 2n, strict);
+    const end = lengthAt(enc, hi - 1n, strict);
     out[c] = mid === 0 || end === 0 ? 0 : Math.max(L, end);
   }
   return out;
@@ -56,7 +56,7 @@ export function render(root, state, app) {
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.fillText(enc.name, plot.x - 8, y + ROW_H / 2);
-    const row = computeRow(enc, S, x0, x1, plot.w);
+    const row = computeRow(enc, S, x0, x1, plot.w, state.strict);
     let start = 0;
     for (let c = 1; c <= plot.w; c++) {
       if (c < plot.w && row[c] === row[start]) continue;
@@ -137,8 +137,9 @@ export function render(root, state, app) {
     const v = S.floor(toT(e.offsetX));
     marker(S.fwd(v), cssVar("--text-secondary"), []);
     const rows = encs.map((enc) => {
-      const b = v > enc.maxValue ? null : enc.encode(v);
-      return { enc, items: [{ bytes: b ? toHex(b) : v > enc.maxValue ? "out of range" : "not encodable", value: b ? `${b.length} B` : null, plain: true }] };
+      const max = maxValueOf(enc, state.strict);
+      const b = v > max ? null : enc.encode(v, state.strict);
+      return { enc, items: [{ bytes: b ? toHex(b) : v > max ? "out of range" : "not encodable", value: b ? `${b.length} B` : null, plain: true }] };
     });
     app.tooltip({ x: e.clientX, y: e.clientY, title: `value = ${fmtValue(v)} (click to inspect)`, rows });
   });
