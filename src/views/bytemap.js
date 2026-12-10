@@ -84,7 +84,7 @@ function pairMap(enc, state, app) {
   ctx.fillStyle = cssVar("--strip-bg");
   ctx.fillRect(21, 22, 5, 256);
   ctx.fillStyle = encColor(enc);
-  for (let a = 0; a < 256; a++) if (rowValid[a]) ctx.fillRect(21, 22 + a, 5, 1);
+  for (let a = 0; a < 256; a++) if (rowValid[a]) ctx.fillRect(21, 21.5 + a, 5, 2);
   canvas.addEventListener("pointermove", (e) => {
     const b = Math.floor(e.offsetX - 30);
     const a = Math.floor(e.offsetY - 22);
@@ -133,7 +133,7 @@ export function render(root, state, app) {
   lens.append(" ", inv, " invalid, “n+” several lengths possible");
   const cb = document.createElement("div");
   cb.className = "swatches";
-  cb.append("Two-byte sequences → decoded value (+1, log₂); background = invalid", colorbar());
+  cb.append("Two-byte sequences → decoded value (+1, log₂); background = invalid; strip left of a map = first bytes with a valid two-byte sequence", colorbar());
   legend.append(lens, cb);
   root.append(legend);
 
@@ -149,9 +149,9 @@ export function render(root, state, app) {
     const maps = document.createElement("div");
     maps.className = "maps";
     const l = document.createElement("div");
-    l.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "first byte (row = high nibble)" }), leadGrid(enc, state, app));
+    l.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "first byte (row: high nibble)" }), leadGrid(enc, state, app));
     const r = document.createElement("div");
-    r.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "two-byte sequences (row = 1st, column = 2nd byte; strip = row has a valid one)" }), pairMap(enc, state, app));
+    r.append(Object.assign(document.createElement("div"), { className: "maplabel", textContent: "two-byte sequences (row: 1st, column: 2nd byte)" }), pairMap(enc, state, app));
     maps.append(l, r);
     card.append(h, maps);
     grid.append(card);

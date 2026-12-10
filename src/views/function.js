@@ -257,12 +257,14 @@ function attachInteraction(el, over, plot, encs, state, app) {
     ctx.stroke();
     const rows = [];
     for (const enc of encs) {
-      const items = candidates(enc, x, state.xMode).map((b) => {
+      const all = candidates(enc, x, state.xMode).map((b) => {
         const y = enc.decode(b, state.strict);
         if (y !== null) ring(px, fromU(0, S.fwd(y))[1], encColor(enc), true);
         return { bytes: toHex(b), value: y === null ? null : fmtValue(y) };
       });
-      rows.push({ enc, items });
+      // With leading zero bytes, one x stands for several lengths; list only those that decode.
+      const valid = all.filter((it) => it.value !== null);
+      rows.push({ enc, items: valid.length ? valid : all.slice(0, 1) });
     }
     app.tooltip({ x: e.clientX, y: e.clientY, title: `x = ${fmtX(x)}`, rows });
   });

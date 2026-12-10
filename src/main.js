@@ -147,6 +147,7 @@ function render() {
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   const view = { ...state, encodings: state.encodings, range: state.range ? clampRange(state.range) : defaultRange() };
   chartRoot.replaceChildren();
+  app.tooltip(null);
   document.querySelectorAll("[data-for-view]").forEach((el) => (el.hidden = !el.dataset.forView.split(" ").includes(state.view)));
   if (view.encodings.length === 0) {
     chartRoot.textContent = "Select at least one encoding.";

@@ -1,0 +1,24 @@
+# Agent notes
+
+See [README.md](README.md) for what this is and how to run it.
+
+## Writing style
+
+Be brief. Never add line breaks inside a paragraph. Documents describe the current state; git history tracks changes.
+
+## Infrastructure
+
+Nix (flake) provides node, pnpm and Playwright's browsers; pnpm manages JS dependencies. Run everything inside `nix develop` and don't rely on system packages. `@playwright/test` in `package.json` must match `playwright-driver` in the flake's `nixpkgs-playwright` input.
+
+The page is dependency-free ES modules without a build step: `index.html` loads `src/main.js`. Values are BigInt throughout because x reaches 2¹²⁸.
+
+## Structure
+
+- `src/encodings.js`: per encoding `decode(bytes, strict)`, `encode(value)` (canonical), `variants(value, strict)` (all sequences decoding to value), `lead(firstByte, strict)` (possible lengths). Any new encoding needs all four and must pass `pnpm test`.
+- `src/sampling.js`: x modes (big-endian / shortlex), axis scales, sampling.
+- `src/chart.js`: canvas, colors, ticks, formatting. Colors come from CSS custom properties in `src/style.css` (light and dark).
+- `src/views/*.js`: one module per view, each exporting `render(root, state, app)`.
+
+## Checking changes
+
+Run `pnpm test` and `pnpm test:e2e`, and look at `pnpm screenshots` output (light and dark) before committing UI changes.
