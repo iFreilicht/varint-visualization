@@ -180,6 +180,77 @@ function panel(encs, state, w, h, title, app) {
   return el;
 }
 
+/** The x values [lo, hi) drawn in pixel column c (at least the one x under its center). */
+function columnSpan(state, S, plot, c) {
+  const { x0, x1 } = state.range;
+  const at = (i) => S.ceil(x0 + (i / plot.w) * (x1 - x0));
+  const x = S.floor(x0 + ((c + 0.5) / plot.w) * (x1 - x0));
+  const lo = at(c) > x ? x : at(c);
+  const hi = at(c + 1) <= x ? x + 1n : at(c + 1);
+  return [lo, hi];
+}
+
+const HOVER_X_SAMPLES = 2048;
+const HOVER_Y_SAMPLES = 256;
+
+/**
+ * The x in pixel column c to show for the cursor at value uy (axis units). The encoding with a
+ * decoded value closest to the cursor is the anchor and must be valid; among its x within a few
+ * pixels of that closest value, the one valid for the most other encodings wins. A column can cover
+ * many x and the exact x under the cursor is usually invalid for most encodings, so this searches
+ * the same x and y ranges the plot samples.
+ */
+function findX(encs, state, S, plot, c, x, uy) {
+  const { y0, y1 } = state.range;
+  let [lo, hi] = columnSpan(state, S, plot, c);
+  if (x < lo) lo = x;
+  if (x >= hi) hi = x + 1n;
+  const seen = new Set([x]);
+  const xs = [x];
+  const add = (xx) => {
+    if (xx < lo || xx >= hi || seen.has(xx)) return;
+    seen.add(xx);
+    xs.push(xx);
+  };
+  sampleRange(lo, hi, HOVER_X_SAMPLES, c, add);
+  // Valid sequences can be a tiny share of the column: also look up values around the cursor.
+  const dy = ((y1 - y0) / plot.h) * 2;
+  const vLo = S.ceil(uy - dy);
+  const vHi = S.ceil(uy + dy);
+  for (const enc of encs) {
+    if (vLo > enc.maxValue) continue;
+    sampleRange(vLo, vHi > enc.maxValue ? enc.maxValue + 1n : vHi, HOVER_Y_SAMPLES, c, (v) => {
+      for (const b of enc.variants(v, state.strict)) add(xOfBytes(b, state.xMode, enc));
+    });
+  }
+  // dist[i][j]: distance in axis units from the cursor to the nearest value encs[j] decodes to at xs[i].
+  const dist = xs.map((xx) =>
+    encs.map((enc) => {
+      let d = Infinity;
+      for (const b of candidates(enc, xx, state.xMode)) {
+        const y = enc.decode(b, state.strict);
+        if (y !== null) d = Math.min(d, Math.abs(S.fwd(y) - uy));
+      }
+      return d;
+    }),
+  );
+  let anchor = -1;
+  let dMin = Infinity;
+  dist.forEach((row) => row.forEach((d, j) => d < dMin && ([anchor, dMin] = [j, d])));
+  if (anchor < 0) return x;
+  const tol = dMin + ((y1 - y0) / plot.h) * 3;
+  let best = x;
+  let bestN = -1;
+  let bestD = Infinity;
+  dist.forEach((row, i) => {
+    if (!(row[anchor] <= tol)) return;
+    const n = row.filter((d) => d < Infinity).length;
+    // The exact x under the cursor wins ties; otherwise the anchor's value closest to the cursor does.
+    if (n > bestN || (n === bestN && best !== x && row[anchor] < bestD)) [best, bestN, bestD] = [xs[i], n, row[anchor]];
+  });
+  return best;
+}
+
 function attachInteraction(el, over, plot, encs, state, app) {
   const { ctx } = over;
   const S = SCALES[state.scale];
@@ -244,9 +315,10 @@ function attachInteraction(el, over, plot, encs, state, app) {
     clear();
     const inside = e.offsetX >= plot.x && e.offsetX <= plot.x + plot.w && e.offsetY >= plot.y && e.offsetY <= plot.y + plot.h;
     if (!inside) return app.tooltip(null);
-    const [ux] = toU(e.offsetX, e.offsetY);
-    const x = S.floor(ux);
-    const [px] = fromU(S.fwd(x), 0);
+    const c = Math.min(plot.w - 1, Math.max(0, Math.floor(e.offsetX - plot.x)));
+    const px = plot.x + c + 0.5;
+    const uy = toU(0, e.offsetY)[1];
+    const x = findX(encs, state, S, plot, c, S.floor(toU(e.offsetX, 0)[0]), uy);
     ctx.strokeStyle = cssVar("--text-secondary");
     ctx.lineWidth = 1;
     ctx.beginPath();

@@ -106,3 +106,26 @@ test("dragging pans a zoomed chart across re-renders", async ({ page }) => {
   // 100 px to the left moves the window right by a sizeable fraction of its width, not by one frame's worth.
   expect(after[0]).toBeGreaterThan(1000 + 200);
 });
+
+test("hover on a pixel covering many x picks an x that decodes in every encoding", async ({ page }) => {
+  await page.goto("/#view=function&x=be&scale=log&layout=overlay&strict=0&enc=bijou64,leb128,varu64&range=14,16,0,16");
+  const box = await page.locator("#chart figure").first().boundingBox();
+  // One pixel covers about 90 x here, most of them invalid in at least one encoding.
+  const f = (Math.log2(0xf7f8) - 14) / 2;
+  await page.mouse.move(box.x + 62 + (box.width - 76) * f, box.y + 200);
+  await expect(page.locator("#tooltip")).toContainText("bijou64");
+  await expect(page.locator("#tooltip")).not.toContainText("invalid");
+});
+
+test("hover anchors on the function closest to the cursor, so each of two disjoint ones can be reached", async ({ page }) => {
+  await page.goto("/#view=function&x=native&scale=log&layout=overlay&strict=1&enc=vu64,git&range=8,24,0,24");
+  const box = await page.locator("#chart figure").first().boundingBox();
+  const px = box.x + 62 + ((box.width - 76) * (Math.log2(0xc3a1) - 8)) / 16;
+  const valid = { vu64: false, "Git offset varint": false };
+  for (let y = 30; y < box.height - 90; y += 4) {
+    await page.mouse.move(px, box.y + y);
+    const text = await page.locator("#tooltip").innerText();
+    for (const name of Object.keys(valid)) if (new RegExp(`${name}\\s+\\S+ \\S+\\s+→ [\\d,]+`).test(text)) valid[name] = true;
+  }
+  expect(valid).toEqual({ vu64: true, "Git offset varint": true });
+});
