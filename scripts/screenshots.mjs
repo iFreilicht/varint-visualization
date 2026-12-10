@@ -19,6 +19,8 @@ const shots = {
   "bytemap": "view=bytemap&decoder=lenient&enc=bijou64,leb128,varu64,vu128",
   "function-multiples-dark": "view=function&x=be&order=wire&layout=multiples&decoder=lenient&theme=dark",
   "lengths-dark": "view=lengths&decoder=lenient&theme=dark",
+  "dataflow": "view=lengths&value=7838",
+  "dataflow-wire-lenient-dark": "view=lengths&order=wire&decoder=lenient&value=7838&theme=dark",
 };
 const args = process.argv.slice(2);
 const selected = args.length ? Object.fromEntries(args.map((a) => a.split(/=(.*)/s).slice(0, 2))) : shots;

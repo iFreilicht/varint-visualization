@@ -159,3 +159,39 @@ test("the canonical decoder mode accepts the values strict forbids, once", () =>
   assert.equal(byId.utf16.decode(hex("dc 00"), STRICT), null);
   assert.equal(byId.utf16.encode(0x110000n, CANONICAL), null);
 });
+
+/** Checks enc.explain(b) against the bytes and decode(b, LENIENT); returns an error message or null. */
+function explainError(enc, b) {
+  const { fields, offset } = enc.explain(b);
+  for (let i = 0; i < b.length; i++) {
+    const own = fields.filter((f) => f.byte === i);
+    if (own.reduce((n, f) => n + f.len, 0) !== 8) return `byte ${i} fields do not cover 8 bits`;
+    let bits = 0;
+    for (const f of own) bits = (bits << f.len) | f.bits;
+    if (bits !== b[i]) return `byte ${i} field bits ${bits} != ${b[i]}`;
+  }
+  const payload = fields.filter((f) => f.role === "payload").sort((p, q) => p.rank - q.rank);
+  if (payload.some((f, i) => f.rank !== i)) return "payload ranks are not 0 … n-1";
+  const v = payload.reduce((v, f) => (v << BigInt(f.len)) | BigInt(f.bits), 0n) + (offset?.value ?? 0n);
+  return v === enc.decode(b, LENIENT) ? null : `payload + offset = ${v}, decode = ${enc.decode(b, LENIENT)}`;
+}
+
+test("explain() describes how every sequence decodes (all 1- and 2-byte sequences, all variants of sample values)", () => {
+  for (const enc of ENCODINGS) {
+    for (let a = 0; a < 256; a++) {
+      for (const b of [Uint8Array.of(a), ...Array.from({ length: 256 }, (_, c) => Uint8Array.of(a, c))]) {
+        if (enc.decode(b, LENIENT) === null) continue;
+        const err = explainError(enc, b);
+        assert.equal(err, null, `${enc.id} ${toHex(b)}: ${err}`);
+      }
+    }
+    let n = 0;
+    for (const v of sampleValues()) {
+      if (n++ % 7) continue;
+      for (const b of enc.variants(v, LENIENT)) {
+        const err = explainError(enc, b);
+        assert.equal(err, null, `${enc.id} ${toHex(b)}: ${err}`);
+      }
+    }
+  }
+});

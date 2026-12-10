@@ -1,6 +1,7 @@
 import { DECODER_NAMES, ENCODINGS, CANONICAL, byId, maxValueOf, toHex } from "./encodings.js";
 import { canonicalValueRange, isBoundary, maxX, nextBoundary, reversed, SCALES, SHORTLEX_START, tOf, xOfBytes } from "./sampling.js";
 import { encColor, fmtValue, fmtX } from "./chart.js";
+import { renderDataflow } from "./dataflow.js";
 import * as functionView from "./views/function.js";
 import * as lengthsView from "./views/lengths.js";
 import * as bytemapView from "./views/bytemap.js";
@@ -307,6 +308,7 @@ function renderInspector() {
   document.getElementById("inspect-prev-boundary").disabled = none(-1);
   document.getElementById("inspect-next-boundary").disabled = none(1);
   document.getElementById("inspect-tables").replaceChildren(...(v === null ? [] : [inspectTable("inspect-v", "Value", v), inspectTable("inspect-next", "Value + 1", v + 1n)]));
+  renderDataflow(document.getElementById("dataflow"), state);
 }
 
 // ---------------------------------------------------------------------------

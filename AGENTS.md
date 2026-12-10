@@ -14,10 +14,11 @@ The page is dependency-free ES modules without a build step: `index.html` loads 
 
 ## Structure
 
-- `src/encodings.js`: per encoding `decode(bytes, strict)`, `encode(value)` (canonical), `variants(value, strict)` (all sequences decoding to value), `lead(firstByte, strict)` (possible lengths). Any new encoding needs all four and must pass `pnpm test`.
+- `src/encodings.js`: per encoding `decode(bytes, strict)`, `encode(value)` (canonical), `variants(value, strict)` (all sequences decoding to value), `lead(firstByte, strict)` (possible lengths), `explain(bytes)` (bit fields by role, payload order and offset). Any new encoding needs all five and must pass `pnpm test`.
 - `src/sampling.js`: x modes (big-endian / shortlex / native shortlex, which reverses the bytes of encodings with `littleEndian: true`), axis scales, sampling.
 - `src/chart.js`: canvas, colors, ticks, formatting. Colors come from CSS custom properties in `src/style.css` (light and dark).
 - `src/views/*.js`: one module per view, each exporting `render(root, state, app)`.
+- `src/dataflow.js`: the inspector's bit dataflow diagrams (SVG), drawn from `explain()`.
 
 ## Checking changes
 

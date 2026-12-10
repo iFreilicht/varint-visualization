@@ -266,3 +266,19 @@ test("the decoder mode defaults to canonical and decides whether UTF surrogates 
   await page.check("input[name=decoder][value=canonical]");
   await expect(page.locator("#inspect-v tbody tr").first().locator("td").nth(2)).toHaveText("1");
 });
+
+test("the inspector draws the bit dataflow of every representation, little-endian ones last byte first in native order", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/#view=lengths&value=7838&enc=bijou64,leb128,utf8&decoder=lenient&order=wire");
+  const utf8 = page.locator("#dataflow .df", { hasText: "UTF-8" });
+  await expect(utf8.locator(".df-variant")).toHaveCount(4); // e1 ba 9e and the 4-, 5- and 6-byte over-long forms
+  await expect(utf8.locator(".df-variant").first()).toContainText("7,838 = 0x1e9e");
+  await expect(utf8.locator(".df-variant").nth(1)).toContainText("over-long");
+  await expect(page.locator("#dataflow .df", { hasText: "bijou64" })).toContainText("values with fewer payload bytes: 248 + 2⁸");
+  const leb = page.locator("#dataflow .df", { hasText: "LEB128" }).locator(".df-head").first();
+  await expect(leb).toHaveText("9e 3d");
+  await page.goto("about:blank");
+  await page.goto("/#view=lengths&value=7838&enc=leb128&order=native");
+  await expect(page.locator("#dataflow .df-head")).toHaveText("3d 9elast byte first");
+  expect(errors).toEqual([]);
+});

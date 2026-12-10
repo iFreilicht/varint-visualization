@@ -79,6 +79,53 @@ const leadingOnes = (b) => {
 };
 
 // ---------------------------------------------------------------------------
+// explain(bytes) describes how a sequence that decodes in LENIENT mode is read, for the bit
+// dataflow diagram: { fields, offset }. fields lists the bit fields of every byte, most
+// significant bit first: { byte, len, bits, role, label, title, rank }. role is "length" (says how
+// many bytes the sequence has), "marker" (marks a byte's position, e.g. a continuation bit) or
+// "payload". Payload fields carry rank, their place in the payload (0 = most significant); their
+// bits concatenated in rank order, plus offset.value if there is an offset, are the decoded value.
+
+/** A field spec for explained(); len 0 fields are dropped. */
+const F = (len, role, label = "", title = "") => ({ len, role, label, title });
+
+const PAYLOAD_BYTE = [F(8, "payload")];
+
+/** Builds explain()'s result from per-byte field specs; order is "be" or "le" (payload byte significance). */
+function explained(bytes, layout, order = "be", offset = null) {
+  const fields = [];
+  bytes.forEach((b, i) => {
+    let pos = 8;
+    for (const f of layout[i]) {
+      if (f.len === 0) continue;
+      pos -= f.len;
+      fields.push({ ...f, byte: i, bits: (b >> pos) & ((1 << f.len) - 1) });
+    }
+  });
+  let rank = 0;
+  const byteOrder = order === "le" ? [...bytes.keys()].reverse() : [...bytes.keys()];
+  for (const i of byteOrder) for (const f of fields) if (f.byte === i && f.role === "payload") f.rank = rank++;
+  return { fields, offset };
+}
+
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+const pow2 = (k) => `2${String(k).replace(/\d/g, (d) => SUPERSCRIPT[d])}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Fields of a unary length prefix byte (vu64, vu128 up to 4 bytes): L - 1 one bits, a zero, low payload bits. */
+function unaryMoreByte(L) {
+  if (L === 1) return [F(1, "length", "0 more", "0: no more bytes"), F(7, "payload")];
+  if (L === 9) return [F(8, "length", "8 more", "11111111: 8 more bytes")];
+  return [F(L, "length", `${L - 1} more`, `${L - 1} one bits, then 0: ${plural(L - 1, "more byte")}`), F(8 - L, "payload")];
+}
+
+/** Fields of a tag byte 11111nnn (bijou64, VARU64) or 11110nnn (vu128): n + 1 payload bytes follow. */
+function tagByte(b, prefix, prefixTitle) {
+  const k = b & 7;
+  return [F(5, "length", "tag", `${prefix}: ${prefixTitle}`), F(3, "length", `${k + 1} more`, `${k.toString(2).padStart(3, "0")} = ${k}: ${k} + 1 = ${plural(k + 1, "payload byte")} follow`)];
+}
+
+// ---------------------------------------------------------------------------
 // bijou64: 0–247 literal; 248+k is a tag for k+1 big-endian payload bytes, offset so that every
 // length starts where the previous one ended.
 
@@ -115,6 +162,12 @@ const bijou64 = {
   variants(v) {
     const b = this.encode(v);
     return b ? [b] : [];
+  },
+  explain(b) {
+    if (b[0] < 248) return explained(b, [[F(8, "payload", "literal", "0–247: the byte is the value")]]);
+    const n = b[0] - 247;
+    const shorter = ["248", ...range(1, n - 1).map((k) => pow2(8 * k))].join(" + ");
+    return explained(b, [tagByte(b[0], "11111", "a tag (248–255), big-endian payload bytes follow"), ...Array(n).fill(PAYLOAD_BYTE)], "be", { value: BIJOU_OFFSET[n], label: `values with fewer payload bytes: ${shorter}` });
   },
 };
 
@@ -153,6 +206,9 @@ const varu64 = {
     const n0 = byteLength(v);
     for (let n = v < 248n ? n0 : n0 + 1; n <= 8; n++) out.push(Uint8Array.of(247 + n, ...writeBE(v, n)));
     return out;
+  },  explain(b) {
+    if (b[0] < 248) return explained(b, [[F(8, "payload", "literal", "0–247: the byte is the value")]]);
+    return explained(b, [tagByte(b[0], "11111", "a tag (248–255), big-endian payload bytes follow"), ...Array(b[0] - 247).fill(PAYLOAD_BYTE)]);
   },
 };
 
@@ -167,6 +223,9 @@ function leb128Body(b) {
   if (b[L - 1] & 0x80) return null;
   return L;
 }
+
+/** Fields of a LEB128 / Git varint byte: continuation bit, 7 payload bits. */
+const flagByte = (last) => [last ? F(1, "marker", "last", "0: the last byte") : F(1, "marker", "more", "1: another byte follows"), F(7, "payload")];
 
 const leb128 = {
   id: "leb128",
@@ -210,7 +269,7 @@ const leb128 = {
       out.push(b);
     }
     return out;
-  },
+  },  explain: (b) => explained(b, Array.from(b, (_, i) => flagByte(i === b.length - 1)), "le"),
 };
 
 // ---------------------------------------------------------------------------
@@ -245,6 +304,13 @@ const gitVarint = {
   variants(v) {
     const b = this.encode(v);
     return b ? [b] : [];
+  },  explain(b) {
+    const L = b.length;
+    const layout = Array.from(b, (_, i) => flagByte(i === L - 1));
+    if (L === 1) return explained(b, layout);
+    const shorter = range(1, L - 1);
+    const value = shorter.reduce((sum, k) => sum + (1n << BigInt(7 * k)), 0n);
+    return explained(b, layout, "be", { value, label: `+1 per continuation byte, which skips the values with fewer bytes: ${shorter.map((k) => pow2(7 * k)).join(" + ")}` });
   },
 };
 
@@ -284,6 +350,9 @@ const vu64 = {
     const c = this.encode(v);
     if (!c || decoder >= CANONICAL) return c ? [c] : [];
     return range(c.length, 9).map((L) => vu64At(v, L));
+  },  explain(b) {
+    const L = leadingOnes(b[0]) + 1;
+    return explained(b, [unaryMoreByte(L), ...Array(L - 1).fill(PAYLOAD_BYTE)], "le");
   },
 };
 
@@ -346,6 +415,10 @@ const vu128 = {
     if (L0 <= 4) return [L0];
     const n = (b & 0x0f) + 1;
     return n > 8 ? [] : [n + 1];
+  },  explain(b) {
+    const L0 = leadingOnes(b[0]) + 1;
+    const first = L0 <= 4 ? unaryMoreByte(L0) : tagByte(b[0], "11110", "more than 4 bytes, the low 3 bits give the length");
+    return explained(b, [first, ...Array(b.length - 1).fill(PAYLOAD_BYTE)], "le");
   },
 };
 
@@ -414,6 +487,10 @@ const utf8 = {
     if (decoder >= CANONICAL && (b === 0xc0 || b === 0xc1)) return [];
     if (decoder >= STRICT && (L > 4 || b > 0xf4)) return [];
     return [L];
+  },  explain(b) {
+    const L = b.length;
+    const lead = L === 1 ? [F(1, "length", "1 byte", "0: a single byte"), F(7, "payload")] : [F(L + 1, "length", `${L} bytes`, `${L} one bits, then 0: a ${L}-byte sequence`), F(7 - L, "payload")];
+    return explained(b, [lead, ...Array(L - 1).fill([F(2, "marker", "cont.", "10: a continuation byte"), F(6, "payload")])]);
   },
 };
 
@@ -457,7 +534,14 @@ const utf16 = {
     const c = this.encode(v, decoder);
     return c ? [c] : [];
   },
-  lead: (b, decoder) => (b >= 0xd8 && b <= 0xdb ? (decoder >= STRICT ? [4] : [2, 4]) : [2]),
+  lead: (b, decoder) => (b >= 0xd8 && b <= 0xdb ? (decoder >= STRICT ? [4] : [2, 4]) : [2]),  explain(b) {
+    if (b.length === 2) {
+      const lone = b[0] >= 0xd8 && b[0] <= 0xdf;
+      return explained(b, [[F(8, "payload", lone ? "lone surrogate" : "", lone ? "a surrogate without its partner, read as its own code unit (WTF-16)" : "")], PAYLOAD_BYTE]);
+    }
+    const half = (bits, label, title) => [F(6, "marker", label, `${bits}: ${title}`), F(2, "payload")];
+    return explained(b, [half("110110", "high", "high surrogate, first of a pair"), PAYLOAD_BYTE, half("110111", "low", "low surrogate, second of a pair"), PAYLOAD_BYTE], "be", { value: 0x10000n, label: "U+0000–U+FFFF fit in one code unit" });
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -478,6 +562,7 @@ function fixed(id, name, bytes, littleEndian = false) {
     decode: (b) => (b.length !== bytes ? null : littleEndian ? readLE(b) : readBE(b)),
     encode: (v) => (v < 0n || v > max ? null : littleEndian ? writeLE(v, bytes) : writeBE(v, bytes)),
     lead: () => [bytes],
+    explain: (b) => explained(b, Array(bytes).fill(PAYLOAD_BYTE), littleEndian ? "le" : "be"),
     variants(v) {
       const b = this.encode(v);
       return b ? [b] : [];
