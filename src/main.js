@@ -18,7 +18,7 @@ const state = {
   theme: "system",
   enabled: new Set(ENCODINGS.map((e) => e.id)),
   range: null,
-  inspect: null,
+  inspect: 255n,
   /** The x mode in the form src/sampling.js takes. */
   get x() {
     return { index: this.xMode, native: this.xOrder === "native" };

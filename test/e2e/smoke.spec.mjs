@@ -46,7 +46,7 @@ test("hover shows a horizontal value cursor, click inspects the value", async ({
   await page.mouse.click(box.x + 200, box.y + 150);
   await expect(page.locator("#inspect")).toHaveValue(value);
   await expect(page.locator("#inspector tbody tr").first()).toContainText("bijou64");
-  expect(page.url()).toContain(`value=${value}`);
+  await expect.poll(() => page.url()).toContain(`value=${value}`);
 });
 
 test("the hover cursor is fully cleared when the device pixel ratio is below 1", async ({ browser }) => {
@@ -88,6 +88,7 @@ test("inspector shows value + 1 next to the value, one x column that follows the
 
 test("inspect buttons and arrow keys step the value; the table counts representations", async ({ page }) => {
   await page.goto("/#view=function&decoder=lenient&enc=bijou64,varu64");
+  await page.fill("#inspect", "");
   await page.click("#inspect-inc");
   await expect(page.locator("#inspect")).toHaveValue("0");
   await page.fill("#inspect", "247");
