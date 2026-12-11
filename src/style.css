@@ -106,6 +106,16 @@ body {
   flex-wrap: wrap;
 }
 
+.titlebar-links {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.titlebar-links a {
+  color: var(--flow);
+}
+
 select {
   font: inherit;
   color: inherit;
