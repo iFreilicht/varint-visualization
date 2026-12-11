@@ -112,8 +112,19 @@ body {
   gap: 16px;
 }
 
-.titlebar-links a {
+.titlebar-links a,
+#encoding-links a {
   color: var(--flow);
+}
+
+#encoding-links ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#encoding-links li {
+  margin: 2px 0;
 }
 
 select {

@@ -327,3 +327,10 @@ test("the controls stay on screen next to the dataflow on large windows only", a
   await page.locator("#dataflow .df").last().scrollIntoViewIfNeeded();
   expect(await page.locator("#controls").evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(0);
 });
+
+test("the page ends with a link to the source of every non-reference encoding", async ({ page }) => {
+  await page.goto("/");
+  const links = page.locator("#encoding-links-list a");
+  await expect(links).toHaveText(["bijou64", "LEB128", "VARU64", "vu64", "vu128", "UTF-8", "UTF-16BE", "Git offset varint"]);
+  await expect(links.first()).toHaveAttribute("href", "https://www.inkandswitch.com/tangents/bijou64/");
+});

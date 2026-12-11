@@ -453,6 +453,21 @@ function initControls() {
     label.append(cb, sw, enc.name);
     list.append(label);
   }
+  const links = document.getElementById("encoding-links-list");
+  for (const enc of ENCODINGS.filter((e) => e.url)) {
+    const li = document.createElement("li");
+    const sw = document.createElement("span");
+    sw.className = "swatch";
+    sw.dataset.enc = enc.id;
+    const a = document.createElement("a");
+    a.href = enc.url;
+    a.textContent = enc.name;
+    const desc = document.createElement("span");
+    desc.className = "muted";
+    desc.textContent = ` ${enc.description}`;
+    li.append(sw, a, desc);
+    links.append(li);
+  }
   document.getElementById("reset-zoom").addEventListener("click", () => app.setRange(null));
 
   const input = document.getElementById("inspect");
