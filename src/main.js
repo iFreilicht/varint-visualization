@@ -158,6 +158,8 @@ function render() {
   document.documentElement.dataset.theme = state.theme === "system" ? "" : state.theme;
   if (state.theme === "system") delete document.documentElement.dataset.theme;
   const view = { ...state, encodings: state.encodings, range: state.range ? clampRange(state.range) : defaultRange() };
+  // Emptying the chart and the inspector shrinks the page, which makes the browser clamp the scroll position; restore it afterwards.
+  const { scrollX, scrollY } = window;
   chartRoot.replaceChildren();
   app.tooltip(null);
   document.querySelectorAll("[data-for-view]").forEach((el) => (el.hidden = !el.dataset.forView.split(" ").includes(state.view)));
@@ -169,6 +171,7 @@ function render() {
   syncZoomControls(state.range ? view.range : null);
   renderInspector();
   writeHash();
+  window.scrollTo(scrollX, scrollY);
 }
 
 function scheduleRender() {

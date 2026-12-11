@@ -23,3 +23,7 @@ The page is dependency-free ES modules without a build step: `index.html` loads 
 ## Checking changes
 
 Run `pnpm test` and `pnpm test:e2e`, and look at `pnpm screenshots` output (light and dark) before committing UI changes.
+
+## Scroll position
+
+`render()` in `src/main.js` empties the chart and rebuilds everything, which can shrink the page and make some browsers (probably Firefox) jump back up when the user is scrolled down. It restores `scrollX` and `scrollY` at its end. Chromium and WebKit don't show the problem, so no e2e test can catch it. Be careful with anything that clears or rebuilds large parts of the page, keep the restore, and ask the user to check in Firefox.
