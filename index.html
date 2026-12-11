@@ -36,7 +36,7 @@
         <label title="The byte sequence read as one big-endian integer"><input type="radio" name="xmode" value="be" /> Bytes as integer</label>
         <label title="Sequences ordered by length, then lexicographically: every sequence gets its own x"><input type="radio" name="xmode" value="shortlex" /> Shortlex index</label>
       </fieldset>
-      <fieldset data-for-view="function">
+      <fieldset data-for-view="function lengths bytemap">
         <legend>Byte order</legend>
         <label title="Little-endian encodings are read last to first, so each encoding is ordered by its own most significant byte"><input type="radio" name="xorder" value="native" /> Native</label>
         <label title="Every encoding is read in the order its bytes are written"><input type="radio" name="xorder" value="wire" /> As written</label>
@@ -71,7 +71,7 @@
       Hover for the value under the cursor and every byte sequence that decodes to it, click to inspect it. Hold Shift to see the byte sequence under the cursor instead.
     </p>
     <p class="hint" data-for-view="lengths">Shortest encoded length in bytes for every value in the selected decoder mode; hatched = not encodable (UTF surrogates, strict decoders only).</p>
-    <p class="hint" data-for-view="bytemap">Left: what each possible first byte announces. Right: every two-byte sequence, colored by the value it decodes to.</p>
+    <p class="hint" data-for-view="bytemap">Left: what each possible first byte announces. Right: every two-byte sequence, colored by the value it decodes to. Outlined: the first byte of every sequence of the inspected value, and its two-byte sequences. Click a single-byte value or a valid two-byte sequence to inspect it; the pointer snaps to the nearest valid sequence within a few pixels.</p>
 
     <main id="chart"></main>
 

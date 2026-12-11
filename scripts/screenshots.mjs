@@ -16,7 +16,7 @@ const shots = {
   "boundary": "view=function&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64,u64be&value=247",
   "boundary-dark": "view=function&layout=overlay&decoder=lenient&enc=bijou64,leb128,varu64,u64be&value=247&theme=dark",
   "lengths": "view=lengths&decoder=lenient&value=1738",
-  "bytemap": "view=bytemap&decoder=lenient&enc=bijou64,leb128,varu64,vu128",
+  "bytemap": "view=bytemap&decoder=lenient&enc=bijou64,leb128,varu64,vu128&value=300",
   "function-multiples-dark": "view=function&x=be&order=wire&layout=multiples&decoder=lenient&theme=dark",
   "lengths-dark": "view=lengths&decoder=lenient&theme=dark",
   "dataflow": "view=lengths&value=7838",

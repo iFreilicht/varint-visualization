@@ -329,7 +329,9 @@ function bindRadio(name, key, map = (v) => v) {
     input.addEventListener("change", () => {
       const old = state[key];
       state[key] = map(input.value);
-      if (key === "xMode" || key === "xOrder") app.setRange(null);
+      // A new x mode invalidates the function plot's x range; the encoded length view only uses y (values), so keep its zoom there.
+      if ((key === "xMode" || key === "xOrder") && state.view === "function") app.setRange(null);
+      else if ((key === "xMode" || key === "xOrder") && state.range) state.range = { ...state.range, x0: defaultRange().x0, x1: defaultRange().x1 };
       if (key === "scale" && state.range) state.range = convertRange(state.range, old, state.scale);
       scheduleRender();
     });

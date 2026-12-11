@@ -33,11 +33,11 @@ Plots are sampled, not enumerated: per pixel column the view decodes up to 48 by
 
 ### Encoded length
 
-One row per encoding, colored and labeled by the shortest encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. *Strict* decoders leave gaps (hatched): UTF-8 and UTF-16 cannot encode the surrogates U+D800–U+DFFF, and both stop at U+10FFFF. *Canonical* and *lenient* decoders accept them, so the gaps close, and UTF-8 reaches 2³¹ − 1 with 5- and 6-byte forms. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*.
+One row per encoding, colored and labeled by the shortest encoded length of each value. This is the continuous version of the article's "Encoded length (bytes) per value" table. *Strict* decoders leave gaps (hatched): UTF-8 and UTF-16 cannot encode the surrogates U+D800–U+DFFF, and both stop at U+10FFFF. *Canonical* and *lenient* decoders accept them, so the gaps close, and UTF-8 reaches 2³¹ − 1 with 5- and 6-byte forms. Hovering lists the canonical bytes of the value under the pointer; clicking puts it into *Inspect a value*. The *Byte order* switch is shown here too (it only affects the inspector); switching it keeps the zoom.
 
 ### Byte maps
 
-For each encoding: what each possible first byte announces (a 1-byte value, the start of an n-byte sequence, or invalid), and a map of all 65 536 two-byte sequences colored by the value they decode to.
+For each encoding: what each possible first byte announces (a 1-byte value, the start of an n-byte sequence, or invalid), and a map of all 65 536 two-byte sequences colored by the value they decode to. The inspected value is marked: an outline on the first byte of each of its sequences (any length) and a ring on each two-byte sequence. Clicking a single-byte value or a valid two-byte sequence inspects it; in the two-byte map the pointer snaps to the nearest valid sequence within 4 px (marked with a ring), so thin stripes like bijou64's `f8 xx` can be hit. The *Byte order* switch is shown here too, for the inspector; the maps always show bytes in the order they are written.
 
 ## Encodings
 

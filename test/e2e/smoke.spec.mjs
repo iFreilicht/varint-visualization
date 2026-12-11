@@ -282,3 +282,33 @@ test("the inspector draws the bit dataflow of every representation, little-endia
   await expect(page.locator("#dataflow .df-head")).toHaveText("3d 9elast byte first");
   expect(errors).toEqual([]);
 });
+
+test("clicking a single-byte value or a valid two-byte sequence in the byte maps inspects it", async ({ page }) => {
+  await page.goto("/#view=bytemap&enc=bijou64");
+  const [lead, pairs] = [page.locator("#chart .maps canvas").nth(0), page.locator("#chart .maps canvas").nth(1)];
+  await lead.click({ position: { x: 22 + 5 * 18 + 9, y: 22 + 9 } }); // first byte 05
+  await expect(page.locator("#inspect")).toHaveValue("5");
+  await pairs.click({ position: { x: 30 + 0x34, y: 22 + 0xf8 } }); // f8 34
+  await expect(page.locator("#inspect")).toHaveValue("300");
+  await pairs.click({ position: { x: 30 + 0x34, y: 22 + 0x10 } }); // 10 34 is invalid
+  await expect(page.locator("#inspect")).toHaveValue("300");
+  await pairs.click({ position: { x: 30 + 0x35, y: 22 + 0xf8 - 3 } }); // 3 px above the 1 px f8 xx stripe snaps to f8 35
+  await expect(page.locator("#inspect")).toHaveValue("301");
+  await pairs.click({ position: { x: 30 + 0x36, y: 22 + 0xf8 + 0.7 } }); // fractional position inside the stripe
+  await expect(page.locator("#inspect")).toHaveValue("302");
+});
+
+test("the byte maps view has the byte order switch for the inspector", async ({ page }) => {
+  await page.goto("/#view=bytemap&enc=leb128&value=300");
+  await expect(page.locator("#dataflow .df-head").first()).toHaveText("02 aclast byte first");
+  await page.locator('input[name="xorder"][value="wire"]').check();
+  await expect(page.locator("#dataflow .df-head").first()).toHaveText("ac 02");
+});
+
+test("the encoded length view has the byte order switch, and switching it keeps the value zoom", async ({ page }) => {
+  await page.goto("/#view=lengths&scale=linear&range=0,1,100,400&enc=leb128&value=300");
+  await expect(page.locator("#dataflow .df-head").first()).toHaveText("02 aclast byte first");
+  await page.locator('input[name="xorder"][value="wire"]').check();
+  await expect(page.locator("#dataflow .df-head").first()).toHaveText("ac 02");
+  expect(decodeURIComponent(page.url())).toMatch(/range=[^&]*,100,400/);
+});
