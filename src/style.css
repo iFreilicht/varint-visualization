@@ -144,6 +144,18 @@ h2 {
   align-items: flex-start;
 }
 
+/* Keep the controls on screen (e.g. next to the inspector's dataflow) when the window is large enough that they take at most about a quarter of it (113–197 px tall from 1000 px wide). */
+@media (min-width: 1000px) and (min-height: 800px) {
+  #controls {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--surface);
+    padding-block: 6px 8px;
+    border-bottom: 1px solid var(--grid-major);
+  }
+}
+
 fieldset {
   border: 1px solid var(--border);
   margin: 0;

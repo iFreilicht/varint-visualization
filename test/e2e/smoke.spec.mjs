@@ -312,3 +312,17 @@ test("the encoded length view has the byte order switch, and switching it keeps 
   await expect(page.locator("#dataflow .df-head").first()).toHaveText("ac 02");
   expect(decodeURIComponent(page.url())).toMatch(/range=[^&]*,100,400/);
 });
+
+test("the controls stay on screen next to the dataflow on large windows only", async ({ page }) => {
+  await page.goto("/#view=lengths&value=7838");
+  const utf8 = page.locator("#dataflow .df", { hasText: "UTF-8" });
+  await page.locator("#dataflow .df").last().scrollIntoViewIfNeeded(); // u64 LE, far below the controls
+  expect(await page.locator("#controls").evaluate((e) => e.getBoundingClientRect().top)).toBe(0);
+  await expect(utf8.locator(".df-variant")).toHaveCount(1);
+  await page.locator("input[name=decoder][value=lenient]").click({ trial: true }); // actionable: visible and not covered
+  await page.locator("input[name=decoder][value=lenient]").check();
+  await expect(utf8.locator(".df-variant")).toHaveCount(4);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.locator("#dataflow .df").last().scrollIntoViewIfNeeded();
+  expect(await page.locator("#controls").evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(0);
+});
